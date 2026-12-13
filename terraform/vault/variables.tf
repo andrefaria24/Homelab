@@ -40,3 +40,13 @@ variable "google_client_secret" {
   type        = string
   sensitive   = true
 }
+variable "vault_admin_emails" {
+  description = "Google account email(s) allowed to sign in to Vault through the google-admin OIDC role. Confirm these are the intended accounts."
+  type        = list(string)
+  default     = ["andre.faria.24@gmail.com"]
+
+  validation {
+    condition     = length(var.vault_admin_emails) > 0 && alltrue([for e in var.vault_admin_emails : can(regex("^[^@,\\s]+@[^@,\\s]+$", e))])
+    error_message = "vault_admin_emails must contain at least one email address, and addresses must not contain commas or spaces."
+  }
+}

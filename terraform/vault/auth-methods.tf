@@ -13,13 +13,16 @@ resource "vault_jwt_auth_backend" "oidc" {
     audit_non_hmac_request_keys  = []
     audit_non_hmac_response_keys = []
     passthrough_request_headers  = []
-    default_lease_ttl            = "768h"
-    max_lease_ttl                = "768h"
-    token_type                   = "default-service"
+    # OIDC sessions: 1h by default, renewable up to 8h (was 768h = 32 days)
+    default_lease_ttl = "1h"
+    max_lease_ttl     = "8h"
+    token_type        = "default-service"
   }
 }
 
-# Configure OIDC role for Google accounts
+# Configure OIDC role for Google accounts.
+# Only the Google account(s) in var.vault_admin_emails may sign in.
+# (email_verified is a boolean claim and can't be matched as a string bound claim.)
 resource "vault_jwt_auth_backend_role" "google-admin" {
   backend               = vault_jwt_auth_backend.oidc.path
   role_name             = "google-admin"
@@ -29,4 +32,12 @@ resource "vault_jwt_auth_backend_role" "google-admin" {
   oidc_scopes           = ["email"]
   token_policies        = ["admin"]
   role_type             = "oidc"
+
+  bound_claims = {
+    email = join(",", [for e in var.vault_admin_emails : lower(trimspace(e))])
+  }
+  bound_claims_type = "string"
+
+  token_ttl     = 3600  # 1h
+  token_max_ttl = 28800 # 8h, hard cap including renewals
 }

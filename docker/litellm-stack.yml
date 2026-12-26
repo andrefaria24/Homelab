@@ -1,17 +1,33 @@
 services:
   litellm:
     image: docker.litellm.ai/berriai/litellm:v1.106.0
+    # Secrets come from Docker secrets instead of Portainer stack env (G13).
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export LITELLM_MASTER_KEY="$$(cat /run/secrets/litellm_master_key)"
+        export LITELLM_SALT_KEY="$$(cat /run/secrets/litellm_salt_key)"
+        export DATABASE_URL="$$(cat /run/secrets/litellm_database_url)"
+        export REDIS_PASSWORD="$$(cat /run/secrets/litellm_redis_password)"
+        exec docker/prod_entrypoint.sh "$$@"
+      - litellm
     command:
       - --config=/app/config.yaml
     environment:
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Configure LITELLM_MASTER_KEY in Portainer}
-      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?Configure LITELLM_SALT_KEY in Portainer}
-      DATABASE_URL: ${DATABASE_URL:?Configure DATABASE_URL in Portainer}
       STORE_MODEL_IN_DB: "True"
       LITELLM_ENABLE_MCP_STDIO: "true"
       REDIS_HOST: litellm_redis
       REDIS_PORT: "6379"
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Configure REDIS_PASSWORD in Portainer}
+    secrets:
+      - source: litellm_master_key_v1
+        target: litellm_master_key
+      - source: litellm_salt_key_v1
+        target: litellm_salt_key
+      - source: litellm_database_url_v1
+        target: litellm_database_url
+      - source: litellm_redis_password_v1
+        target: litellm_redis_password
     configs:
       - source: litellm_config_v3
         target: /app/config.yaml
@@ -43,18 +59,19 @@ services:
 
   redis:
     image: redis:7.4.7-alpine
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Configure REDIS_PASSWORD in Portainer}
     command:
       - /bin/sh
       - -c
-      - exec redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"
+      - exec redis-server --appendonly yes --requirepass "$$(cat /run/secrets/litellm_redis_password)"
+    secrets:
+      - source: litellm_redis_password_v1
+        target: litellm_redis_password
     volumes:
       - type: bind
         source: /var/lib/litellm/redis
         target: /data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$(cat /run/secrets/litellm_redis_password)\" ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -74,8 +91,11 @@ services:
     image: postgres:16.10
     environment:
       POSTGRES_USER: litellm
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in Portainer}
+      POSTGRES_PASSWORD_FILE: /run/secrets/litellm_postgres_password
       POSTGRES_DB: litellm
+    secrets:
+      - source: litellm_postgres_password_v1
+        target: litellm_postgres_password
     volumes:
       - type: bind
         source: /var/lib/litellm/postgres
@@ -108,3 +128,15 @@ networks:
 configs:
   litellm_config_v3:
     file: ./litellm-config.yaml
+
+secrets:
+  litellm_master_key_v1:
+    external: true
+  litellm_salt_key_v1:
+    external: true
+  litellm_database_url_v1:
+    external: true
+  litellm_redis_password_v1:
+    external: true
+  litellm_postgres_password_v1:
+    external: true

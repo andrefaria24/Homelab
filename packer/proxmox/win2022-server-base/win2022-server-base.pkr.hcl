@@ -31,18 +31,7 @@ variable "image_index" {
 variable "proxmox_api_url" {
   type        = string
   description = "Proxmox Server URL"
-}
-
-variable "proxmox_api_token_id" {
-  type        = string
-  description = "Proxmox Token ID"
-  sensitive   = true
-}
-
-variable "proxmox_api_token_secret" {
-  type        = string
-  description = "Proxmox Token Secret"
-  sensitive   = true
+  default     = "https://proxmox-1.local.andrecfaria.com:8006/api2/json"
 }
 
 variable "proxmox_node" {
@@ -81,10 +70,15 @@ variable "cdrom_drive" {
 source "proxmox-iso" "windows2022" {
 
   # Proxmox Connection Settings
+  # Credentials are read from Vault at run time (same path as the Ubuntu build),
+  # so no Proxmox token is passed on the command line or stored in a vars file.
+  # Requires VAULT_ADDR (https://vault.local.andrecfaria.com) and a Vault login.
+  # TLS is verified against the Homelab Root CA, which must be trusted by the
+  # workstation (Windows: CurrentUser or LocalMachine Trusted Root store).
   proxmox_url              = var.proxmox_api_url
-  username                 = var.proxmox_api_token_id
-  token                    = var.proxmox_api_token_secret
-  insecure_skip_tls_verify = true
+  username                 = vault("/kv/data/proxmox/terraform-api-token", "username")
+  token                    = vault("/kv/data/proxmox/terraform-api-token", "credential")
+  insecure_skip_tls_verify = false
 
   # VM General Settings
   vm_id                   = "9000"
@@ -140,7 +134,9 @@ source "proxmox-iso" "windows2022" {
     cache_mode   = "writeback"
   }
 
-  # WinRM
+  # WinRM over HTTP 5985 (basic auth). The guest firewall only allows 5985 from
+  # the homelab build network 10.135.100.0/24 (build_files/scripts/winrmConfig.bat),
+  # and the VM is removed when the template build finishes.
   communicator   = "winrm"
   winrm_username = var.winrm_user
   winrm_password = var.winrm_password

@@ -10,9 +10,20 @@ services:
           # Pulse uses SQLite WAL files, which require local storage.
           source: /var/lib/pulse/data
           target: /data
-      environment:
-        - PULSE_AUTH_USER=${PULSE_AUTH_USER}
-        - PULSE_AUTH_PASS=${PULSE_AUTH_PASS}
+      # PULSE_AUTH_USER / PULSE_AUTH_PASS come from Docker secrets instead of
+      # Portainer stack env (G13).
+      entrypoint:
+        - /bin/sh
+        - -ec
+        - |
+          export PULSE_AUTH_USER="$$(cat /run/secrets/pulse_auth_user)"
+          export PULSE_AUTH_PASS="$$(cat /run/secrets/pulse_auth_pass)"
+          exec /docker-entrypoint.sh ./pulse
+      secrets:
+        - source: pulse_auth_user_v1
+          target: pulse_auth_user
+        - source: pulse_auth_pass_v1
+          target: pulse_auth_pass
       healthcheck:
         test: ["CMD", "/docker-healthcheck.sh"]
         interval: 30s
@@ -43,3 +54,9 @@ networks:
   network:
     driver: overlay
     attachable: true
+
+secrets:
+  pulse_auth_user_v1:
+    external: true
+  pulse_auth_pass_v1:
+    external: true

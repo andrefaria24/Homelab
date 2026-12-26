@@ -3,13 +3,25 @@ services:
     image: faria135/faria-game-collection:0.5.6
     ports:
       - "3002:3000"
+    # NEXTAUTH_SECRET and GOOGLE_CLIENT_SECRET come from Docker secrets instead of
+    # Portainer stack env (G13).
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export NEXTAUTH_SECRET="$$(cat /run/secrets/game_collection_nextauth_secret)"
+        export GOOGLE_CLIENT_SECRET="$$(cat /run/secrets/game_collection_google_client_secret)"
+        exec /usr/local/bin/docker-entrypoint.sh node server.js
     environment:
       DATABASE_PATH: /app/data/game-collection.db
       NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL must be configured in Portainer}
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?NEXTAUTH_SECRET must be configured in Portainer}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID must be configured in Portainer}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET must be configured in Portainer}
       INITIAL_ADMIN_EMAILS: ${INITIAL_ADMIN_EMAILS:?INITIAL_ADMIN_EMAILS must be configured in Portainer}
+    secrets:
+      - source: game_collection_nextauth_secret_v1
+        target: game_collection_nextauth_secret
+      - source: game_collection_google_client_secret_v1
+        target: game_collection_google_client_secret
     volumes:
       - type: bind
         source: /var/lib/game-collection/data
@@ -45,4 +57,10 @@ networks:
     attachable: true
   proxy:
     name: homelab-proxy
+    external: true
+
+secrets:
+  game_collection_nextauth_secret_v1:
+    external: true
+  game_collection_google_client_secret_v1:
     external: true

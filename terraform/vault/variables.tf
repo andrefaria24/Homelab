@@ -23,16 +23,21 @@ variable "google_allowed_redirect_uris" {
   type        = list(string)
 }
 
+# Optional local overrides. When unset (e.g. in GitHub Actions CI, where the
+# gitignored terraform.auto.tfvars is absent), the values are read from Vault at
+# kv/google/oidc/vault (fields client_id and client_secret).
 variable "google_client_id" {
-  description = "Google OIDC client ID"
+  description = "Google OIDC client ID (optional; defaults to kv/google/oidc/vault client_id)"
   type        = string
   sensitive   = true
+  default     = null
 }
 
 variable "google_client_secret" {
-  description = "Google OIDC client secret"
+  description = "Google OIDC client secret (optional; defaults to kv/google/oidc/vault client_secret)"
   type        = string
   sensitive   = true
+  default     = null
 }
 
 variable "vault_admin_emails" {

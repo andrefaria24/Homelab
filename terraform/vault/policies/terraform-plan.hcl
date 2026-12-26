@@ -51,6 +51,14 @@ path "kv/data/portainer/*" {
   capabilities = ["read"]
 }
 
+path "kv/data/google/oidc/vault" {
+  capabilities = ["read"]
+}
+
+path "kv/data/cloudflare/*" {
+  capabilities = ["read"]
+}
+
 path "kv/metadata/*" {
   capabilities = ["read", "list"]
 }

@@ -144,7 +144,7 @@ jobs:
             const marker = `<!-- terraform-plan-${mod} -->`;
             const body = [
               marker,
-              `### Terraform Plan (`${mod}`): ${status}`,
+              '### Terraform Plan (`' + mod + '`): ' + status,
               `- **Summary**: \`${summary}\``,
               `- **Auth**: Vault \`jwt-github/terraform-plan\` + AWS OIDC (no static tokens)`,
             ].join("\n");

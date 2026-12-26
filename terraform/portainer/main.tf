@@ -62,10 +62,11 @@ resource "portainer_docker_secret" "cloudflare_ddns" {
   # confirmed detached.
   name = "cloudflare_api_token_v${var.cloudflare_api_token_version}"
 
-  # The write-only argument keeps the token out of Terraform state. 1Password
-  # injects it through the ephemeral variable when Terraform runs under
+  # The write-only argument keeps the token out of Terraform state. The token is
+  # read ephemerally from Vault (kv/cloudflare/api-token); an optional
+  # var.cloudflare_api_token override can still be injected by 1Password via
   # `op run --env-file=.env`.
-  data_wo         = base64encode(var.cloudflare_api_token)
+  data_wo         = base64encode(local.cloudflare_api_token)
   data_wo_version = var.cloudflare_api_token_version
 
   labels = {

@@ -51,6 +51,10 @@ path "kv/metadata/*" {
   capabilities = ["read", "list"]
 }
 
+path "kv/data/google/oidc/vault" {
+  capabilities = ["read"]
+}
+
 path "auth/token/create" {
   capabilities = ["create", "update"]
 }

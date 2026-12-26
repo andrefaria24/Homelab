@@ -1,6 +1,8 @@
+# Proxmox API token stored in Vault KV v2 at kv/proxmox/terraform-api-token
+# (fields: username = token ID, credential = token secret, expires)
 ephemeral "vault_kv_secret_v2" "proxmox" {
-  mount = "kvv2"
-  name  = "proxmox/terraform"
+  mount = "kv"
+  name  = "proxmox/terraform-api-token"
 }
 
 locals {

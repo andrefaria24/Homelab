@@ -15,10 +15,11 @@ variable "repo_url" {
 }
 
 variable "cloudflare_api_token" {
-  description = "Cloudflare API token used by the cloudflare-ddns stack. Supply it from 1Password with `op run --env-file=.env -- terraform apply`."
+  description = "Optional override for the Cloudflare API token used by the cloudflare-ddns stack. When unset, it is read from Vault at kv/cloudflare/api-token."
   type        = string
   sensitive   = true
   ephemeral   = true
+  default     = null
 }
 
 variable "cloudflare_api_token_version" {

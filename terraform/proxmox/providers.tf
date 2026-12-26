@@ -23,9 +23,9 @@ terraform {
 }
 
 provider "proxmox" {
-  pm_api_url          = ephemeral.vault_kv_secret_v2.proxmox.data["api_url"]
-  pm_api_token_id     = ephemeral.vault_kv_secret_v2.proxmox.data["api_token_id"]
-  pm_api_token_secret = ephemeral.vault_kv_secret_v2.proxmox.data["api_token_secret"]
+  pm_api_url          = var.proxmox_api_url
+  pm_api_token_id     = ephemeral.vault_kv_secret_v2.proxmox.data["username"]
+  pm_api_token_secret = ephemeral.vault_kv_secret_v2.proxmox.data["credential"]
 
   pm_tls_insecure = false
   pm_timeout      = 900

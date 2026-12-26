@@ -1,10 +1,21 @@
+# Google OIDC client credentials stored in Vault (kv/google/oidc/vault)
+data "vault_kv_secret_v2" "google_oidc" {
+  mount = "kv"
+  name  = "google/oidc/vault"
+}
+
+locals {
+  google_client_id     = coalesce(var.google_client_id, data.vault_kv_secret_v2.google_oidc.data["client_id"])
+  google_client_secret = coalesce(var.google_client_secret, data.vault_kv_secret_v2.google_oidc.data["client_secret"])
+}
+
 # Enable Google OIDC authentication
 resource "vault_jwt_auth_backend" "oidc" {
   type               = "oidc"
   path               = "oidc"
   oidc_discovery_url = "https://accounts.google.com"
-  oidc_client_id     = var.google_client_id
-  oidc_client_secret = var.google_client_secret
+  oidc_client_id     = local.google_client_id
+  oidc_client_secret = local.google_client_secret
   default_role       = "google-admin"
 
   tune {

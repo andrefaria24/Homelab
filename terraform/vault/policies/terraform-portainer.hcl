@@ -3,6 +3,14 @@ path "kv/data/portainer/*" {
   capabilities = ["read"]
 }
 
+path "kv/data/cloudflare/*" {
+  capabilities = ["read"]
+}
+
+path "kv/metadata/cloudflare/*" {
+  capabilities = ["read", "list"]
+}
+
 path "kv/metadata/portainer/*" {
   capabilities = ["read", "list"]
 }

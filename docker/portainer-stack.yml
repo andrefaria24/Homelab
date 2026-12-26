@@ -1,36 +1,38 @@
 services:
   portainer:
-      image: portainer/portainer-ce:2.45.3
-      command:
-        -H tcp://tasks.agent:9001 --tlsskipverify
-        --tlscert /certs/cert.pem
-        --tlskey /certs/key.pem
-      ports:
-        - 9443:9443
-        - 9000:9000
-      volumes:
-        - type: bind
-          source: ${DOCKER_SWARM_STORAGE}/portainer/data
-          target: /data
+    image: portainer/portainer-ce:2.45.3
+    # portainer/agent (non-Edge Swarm mode) generates an ephemeral self-signed TLS
+    # cert with an empty subject/issuer and has no flag for a custom server cert/CA.
+    # AGENT_SECRET enforces cryptographic HMAC request authentication over the
+    # encrypted Swarm overlay network.
+    command:
+      -H tcp://tasks.agent:9001 --tlsskipverify
+      --tlscert /certs/cert.pem
+      --tlskey /certs/cert.key
+    environment:
+      AGENT_SECRET: ${AGENT_SECRET}
+    ports:
+      - 9443:9443
+      - 9000:9000
+    volumes:
+      - type: bind
+        source: ${DOCKER_SWARM_STORAGE}/portainer/data
+        target: /data
 
-        - type: bind
-          source: ${DOCKER_SWARM_STORAGE}/portainer/certs
-          target: /certs
-          read_only: true
-      healthcheck:
-        test: ["CMD", "/portainer", "--health-check"]
-        interval: 30s
-        timeout: 10s
-        retries: 3
-        start_period: 30s
-      networks:
-        - network
-      deploy:
-        mode: replicated
-        replicas: 1
+      - type: bind
+        source: ${DOCKER_SWARM_STORAGE}/portainer/certs
+        target: /certs
+        read_only: true
+    networks:
+      - network
+    deploy:
+      mode: replicated
+      replicas: 1
 
   agent:
     image: portainer/agent:2.45.3
+    environment:
+      AGENT_SECRET: ${AGENT_SECRET}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/docker/volumes:/var/lib/docker/volumes

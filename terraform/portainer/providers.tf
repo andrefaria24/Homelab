@@ -9,6 +9,12 @@ ephemeral "vault_kv_secret_v2" "cloudflare" {
   name  = "cloudflare/api-token"
 }
 
+# Least-privilege AWS IAM credentials for Vault KMS auto-unseal
+ephemeral "vault_kv_secret_v2" "vault_aws_kms" {
+  mount = "kv"
+  name  = "vault/aws-kms"
+}
+
 locals {
   cloudflare_api_token = coalesce(var.cloudflare_api_token, ephemeral.vault_kv_secret_v2.cloudflare.data["api_token"])
 }

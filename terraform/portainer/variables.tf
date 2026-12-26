@@ -27,6 +27,12 @@ variable "cloudflare_api_token_version" {
   type        = number
   default     = 1
 }
+variable "vault_aws_kms_key_version" {
+  description = "Increment to rotate the Vault AWS KMS auto-unseal Docker secrets (vault_aws_access_key_id_vN / vault_aws_secret_access_key_vN)"
+  type        = number
+  default     = 2
+}
+
 
 variable "stack_configuration" {
   description = "Shared Portainer stack defaults and per-stack overrides"

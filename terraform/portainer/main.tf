@@ -1,10 +1,15 @@
 resource "portainer_environment" "docker" {
-  name                   = "docker"
-  environment_address    = "tcp://tasks.agent:9001"
-  public_ip              = "tcp://tasks.agent:9001"
-  type                   = 2
-  group_id               = 1
-  tls_enabled            = true
+  name                = "docker"
+  environment_address = "tcp://tasks.agent:9001"
+  public_ip           = "tcp://tasks.agent:9001"
+  type                = 2
+  group_id            = 1
+  tls_enabled         = true
+  # portainer/agent (non-Edge Swarm mode) generates an ephemeral self-signed TLS
+  # certificate with an empty subject/issuer and has no flag for a custom server
+  # cert/CA (--mtlscert/--mtlscacert apply only to Edge Agents). Transport stays
+  # encrypted over the private Swarm overlay network, and AGENT_SECRET enforces
+  # cryptographic HMAC request authentication between Portainer CE and all agents.
   tls_skip_client_verify = true
   tls_skip_verify        = true
 }
@@ -46,7 +51,11 @@ resource "portainer_stack" "stacks" {
   # The Git-backed stacks reference their Docker secrets at deploy time, so the
   # secret must exist before Portainer starts the services. During rotation,
   # create the new versioned secret before updating the stack to reference it.
-  depends_on = [portainer_docker_secret.cloudflare_ddns]
+  depends_on = [
+    portainer_docker_secret.cloudflare_ddns,
+    portainer_docker_secret.vault_aws_access_key_id,
+    portainer_docker_secret.vault_aws_secret_access_key,
+  ]
 
   lifecycle {
     ignore_changes = [env]
@@ -68,6 +77,38 @@ resource "portainer_docker_secret" "cloudflare_ddns" {
   # `op run --env-file=.env`.
   data_wo         = base64encode(local.cloudflare_api_token)
   data_wo_version = var.cloudflare_api_token_version
+
+  labels = {
+    managed-by = "terraform"
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "portainer_docker_secret" "vault_aws_access_key_id" {
+  endpoint_id = portainer_environment.docker.id
+  name        = "vault_aws_access_key_id_v${var.vault_aws_kms_key_version}"
+
+  data_wo         = base64encode(ephemeral.vault_kv_secret_v2.vault_aws_kms.data["access_key_id"])
+  data_wo_version = var.vault_aws_kms_key_version
+
+  labels = {
+    managed-by = "terraform"
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "portainer_docker_secret" "vault_aws_secret_access_key" {
+  endpoint_id = portainer_environment.docker.id
+  name        = "vault_aws_secret_access_key_v${var.vault_aws_kms_key_version}"
+
+  data_wo         = base64encode(ephemeral.vault_kv_secret_v2.vault_aws_kms.data["secret_access_key"])
+  data_wo_version = var.vault_aws_kms_key_version
 
   labels = {
     managed-by = "terraform"
@@ -106,25 +147,4 @@ moved {
 moved {
   from = portainer_stack.nginx_reverse_proxy
   to   = portainer_stack.stacks["nginx_reverse_proxy"]
-}
-
-
-
-locals {
-  vault_docker_secret_names = toset([
-    "vault_aws_access_key_id",
-    "vault_aws_secret_access_key",
-  ])
-}
-
-resource "portainer_docker_secret" "vault" {
-  for_each = local.vault_docker_secret_names
-
-  endpoint_id = portainer_environment.docker.id
-  name        = each.value
-  labels      = {}
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }

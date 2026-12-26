@@ -10,9 +10,9 @@ services:
         AWS_REGION: ${AWS_REGION}
         VAULT_AWSKMS_SEAL_KEY_ID: ${VAULT_AWSKMS_SEAL_KEY_ID}
       secrets:
-        - source: vault_aws_access_key_id
+        - source: vault_aws_access_key_id_v2
           target: vault_aws_access_key_id
-        - source: vault_aws_secret_access_key
+        - source: vault_aws_secret_access_key_v2
           target: vault_aws_secret_access_key
       volumes:
         - type: bind
@@ -26,7 +26,7 @@ services:
         - type: bind
           source: ${CERTS_DIR}
           target: /certs
-        
+
         - type: bind
           source: ${VAULT_CONFIG_HCL}
           target: /vault/config/config.hcl
@@ -53,7 +53,7 @@ networks:
     external: true
 
 secrets:
-  vault_aws_access_key_id:
+  vault_aws_access_key_id_v2:
     external: true
-  vault_aws_secret_access_key:
+  vault_aws_secret_access_key_v2:
     external: true

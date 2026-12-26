@@ -7,11 +7,19 @@ path "kv/data/cloudflare/*" {
   capabilities = ["read"]
 }
 
+path "kv/data/vault/aws-kms" {
+  capabilities = ["read"]
+}
+
 path "kv/metadata/cloudflare/*" {
   capabilities = ["read", "list"]
 }
 
 path "kv/metadata/portainer/*" {
+  capabilities = ["read", "list"]
+}
+
+path "kv/metadata/vault/*" {
   capabilities = ["read", "list"]
 }
 

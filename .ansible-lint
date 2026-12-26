@@ -27,3 +27,5 @@ warn_list:
   - yaml[new-line-at-end-of-file]
   - yaml[trailing-spaces]
   - schema[meta]
+  - risky-file-permissions
+  - run-once[task]

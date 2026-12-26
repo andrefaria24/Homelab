@@ -1,6 +1,14 @@
 terraform {
   required_version = ">= 1.10.0"
 
+  backend "s3" {
+    bucket       = "andrefaria-homelab-tfstate-337501927775"
+    key          = "proxmox/terraform.tfstate"
+    region       = "us-east-2"
+    encrypt      = true
+    use_lockfile = true
+  }
+
   required_providers {
     proxmox = {
       source  = "telmate/proxmox"
@@ -12,11 +20,6 @@ terraform {
       version = "5.6.0"
     }
   }
-}
-
-provider "vault" {
-  address = var.vault_address
-  token   = var.vault_token
 }
 
 provider "proxmox" {

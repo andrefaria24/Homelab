@@ -1,6 +1,6 @@
 services:
   convertx:
-      image: "c4illin/convertx:main"
+      image: "c4illin/convertx:v0.20.0"
       ports:
         - 3000:3000
       volumes:

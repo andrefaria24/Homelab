@@ -2,10 +2,11 @@ variable "portainer_address" {
   description = "Portainer address"
   type        = string
 }
-variable "portainer_api_key" {
-  description = "Portainer API key"
+
+variable "vault_address" {
+  description = "Vault server URL"
   type        = string
-  sensitive   = true
+  default     = "https://vault.local.andrecfaria.com"
 }
 
 variable "repo_url" {

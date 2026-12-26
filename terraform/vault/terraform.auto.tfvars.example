@@ -1,5 +1,4 @@
 vault_address = "https://vault.domain.local:8200"
-vault_token   = "hvs.xxxxxxxxxxxxxxxxxxxxx"
 
 cn_root     = "domain.local"
 issuer_name = "domain.local-root"

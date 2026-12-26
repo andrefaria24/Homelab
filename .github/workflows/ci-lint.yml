@@ -1,0 +1,138 @@
+name: CI Lint & Validate
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pinned actionlint v1.7.12
+        run: |
+          VER="1.7.12"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${VER}/actionlint_${VER}_linux_amd64.tar.gz" -o /tmp/actionlint.tar.gz
+          tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint
+          rm -f /tmp/actionlint.tar.gz
+          actionlint -version
+
+      - name: Run actionlint
+        run: actionlint -color
+
+  terraform:
+    name: Terraform lint & validate (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [vault, portainer, proxmox]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+
+      - name: Terraform fmt check
+        run: terraform fmt -check -recursive "terraform/${{ matrix.module }}"
+
+      - name: Terraform init (no backend) & validate
+        working-directory: terraform/${{ matrix.module }}
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+
+      - name: Run TFLint
+        working-directory: terraform/${{ matrix.module }}
+        run: |
+          tflint --init
+          tflint --format=compact
+
+  ansible:
+    name: Ansible lint & syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install yamllint, ansible-core, and ansible-lint
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "yamllint==1.37.1" "ansible-core==2.18.6" "ansible-lint==25.6.1"
+
+      - name: Run yamllint on ansible/
+        run: yamllint -c .yamllint.yml ansible/
+
+      - name: Install Ansible collections
+        if: hashFiles('ansible/requirements.yml') != ''
+        run: ansible-galaxy collection install -r ansible/requirements.yml
+
+      - name: Ansible playbook syntax check
+        run: |
+          for pb in ansible/*.yml; do
+            [ "$(basename "$pb")" = "requirements.yml" ] && continue
+            echo "Checking $pb..."
+            ansible-playbook --syntax-check -i ansible/hosts.example "$pb"
+          done
+
+      - name: Run ansible-lint
+        run: ansible-lint ansible/
+
+  docker-stacks:
+    name: Docker stack config & YAML lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install yamllint
+        run: python3 -m pip install "yamllint==1.37.1"
+
+      - name: Run yamllint on docker/ and .github/
+        run: yamllint -c .yamllint.yml docker/ .github/
+
+      - name: Validate Docker Swarm stack files
+        run: |
+          for f in docker/*-stack.yml; do
+            echo "Validating $f..."
+            docker stack config -c "$f" >/dev/null
+          done
+
+  gitleaks:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install pinned gitleaks v8.30.1
+        run: |
+          VER="8.30.1"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks
+          rm -f /tmp/gitleaks.tar.gz
+          gitleaks version
+
+      - name: Run gitleaks scan (redacted)
+        run: gitleaks git --redact --verbose

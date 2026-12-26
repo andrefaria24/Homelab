@@ -1,0 +1,26 @@
+---
+exclude_paths:
+  - _archive/
+  - .github/
+  - docker/
+  - terraform/
+warn_list:
+  - experimental
+  - name[casing]
+  - yaml[line-length]
+  - yaml[truthy]
+  - yaml[document-start]
+  - yaml[comments]
+  - yaml[indentation]
+  - no-changed-when
+  - command-instead-of-module
+  - command-instead-of-shell
+  - risky-shell-pipe
+  - package-latest
+  - fqcn[action-core]
+  - fqcn[action]
+  - key-order[play]
+  - no-handler
+  - jinja[spacing]
+  - literal-compare
+  - ignore-errors

@@ -1,4 +1,4 @@
-# Enable OIDC authentication
+# Enable Google OIDC authentication
 resource "vault_jwt_auth_backend" "oidc" {
   type               = "oidc"
   path               = "oidc"
@@ -26,12 +26,16 @@ resource "vault_jwt_auth_backend" "oidc" {
 resource "vault_jwt_auth_backend_role" "google-admin" {
   backend               = vault_jwt_auth_backend.oidc.path
   role_name             = "google-admin"
-  user_claim            = "sub"
-  bound_audiences       = [var.google_client_id]
-  allowed_redirect_uris = var.google_allowed_redirect_uris
-  oidc_scopes           = ["email"]
   token_policies        = ["admin"]
+  user_claim            = "email"
   role_type             = "oidc"
+  allowed_redirect_uris = var.google_allowed_redirect_uris
+  oidc_scopes           = ["openid", "email", "profile"]
+
+  claim_mappings = {
+    email = "email"
+    name  = "name"
+  }
 
   bound_claims = {
     email = join(",", [for e in var.vault_admin_emails : lower(trimspace(e))])
@@ -40,4 +44,91 @@ resource "vault_jwt_auth_backend_role" "google-admin" {
 
   token_ttl     = 3600  # 1h
   token_max_ttl = 28800 # 8h, hard cap including renewals
+}
+
+# Enable GitHub Actions JWT authentication (G04)
+resource "vault_jwt_auth_backend" "github" {
+  type               = "jwt"
+  path               = "jwt-github"
+  oidc_discovery_url = "https://token.actions.githubusercontent.com"
+  bound_issuer       = "https://token.actions.githubusercontent.com"
+
+  tune {
+    listing_visibility = "hidden"
+    default_lease_ttl  = "10m"
+    max_lease_ttl      = "30m"
+    token_type         = "default-service"
+  }
+}
+
+resource "vault_jwt_auth_backend_role" "github_terraform_vault" {
+  backend         = vault_jwt_auth_backend.github.path
+  role_name       = "terraform-vault"
+  role_type       = "jwt"
+  user_claim      = "actor"
+  bound_audiences = ["https://github.com/andrefaria24"]
+
+  bound_claims = {
+    repository       = var.github_repo
+    ref              = "refs/heads/${var.github_branch}"
+    job_workflow_ref = "${var.github_repo}/.github/workflows/terraform.yml@refs/heads/${var.github_branch}"
+  }
+
+  token_policies = [vault_policy.terraform_vault.name]
+  token_ttl      = 600
+  token_max_ttl  = 1800
+}
+
+resource "vault_jwt_auth_backend_role" "github_terraform_proxmox" {
+  backend         = vault_jwt_auth_backend.github.path
+  role_name       = "terraform-proxmox"
+  role_type       = "jwt"
+  user_claim      = "actor"
+  bound_audiences = ["https://github.com/andrefaria24"]
+
+  bound_claims = {
+    repository       = var.github_repo
+    ref              = "refs/heads/${var.github_branch}"
+    job_workflow_ref = "${var.github_repo}/.github/workflows/terraform.yml@refs/heads/${var.github_branch}"
+  }
+
+  token_policies = [vault_policy.terraform_proxmox.name]
+  token_ttl      = 600
+  token_max_ttl  = 1800
+}
+
+resource "vault_jwt_auth_backend_role" "github_terraform_portainer" {
+  backend         = vault_jwt_auth_backend.github.path
+  role_name       = "terraform-portainer"
+  role_type       = "jwt"
+  user_claim      = "actor"
+  bound_audiences = ["https://github.com/andrefaria24"]
+
+  bound_claims = {
+    repository       = var.github_repo
+    ref              = "refs/heads/${var.github_branch}"
+    job_workflow_ref = "${var.github_repo}/.github/workflows/terraform.yml@refs/heads/${var.github_branch}"
+  }
+
+  token_policies = [vault_policy.terraform_portainer.name]
+  token_ttl      = 600
+  token_max_ttl  = 1800
+}
+
+resource "vault_jwt_auth_backend_role" "github_terraform_plan" {
+  backend           = vault_jwt_auth_backend.github.path
+  role_name         = "terraform-plan"
+  role_type         = "jwt"
+  user_claim        = "actor"
+  bound_audiences   = ["https://github.com/andrefaria24"]
+  bound_claims_type = "glob"
+
+  bound_claims = {
+    repository       = var.github_repo
+    job_workflow_ref = "${var.github_repo}/.github/workflows/terraform.yml@*"
+  }
+
+  token_policies = [vault_policy.terraform_plan.name]
+  token_ttl      = 600
+  token_max_ttl  = 1800
 }

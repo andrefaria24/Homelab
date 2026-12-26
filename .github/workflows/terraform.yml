@@ -1,0 +1,169 @@
+name: Terraform Plan (LAN Runner + Vault JWT)
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform.yml"
+  workflow_dispatch:
+    inputs:
+      module:
+        description: "Terraform module to plan (or all)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - vault
+          - proxmox
+          - portainer
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-plan-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan (${{ matrix.module }})
+    runs-on: [self-hosted, linux, homelab]
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [vault, proxmox, portainer]
+
+    env:
+      TF_IN_AUTOMATION: "true"
+      VAULT_ADDR: "https://vault.local.andrecfaria.com"
+      TF_VAR_vault_address: "https://vault.local.andrecfaria.com"
+      TF_VAR_cn_root: "local.andrecfaria.com"
+      TF_VAR_issuer_name: "Homelab Root CA"
+      TF_VAR_allowed_domains: '["local.andrecfaria.com"]'
+      TF_VAR_google_allowed_redirect_uris: '["https://vault.local.andrecfaria.com/ui/vault/auth/oidc/oidc/callback", "http://localhost:8250/oidc/callback"]'
+      TF_VAR_portainer_address: "https://portainer.local.andrecfaria.com"
+      TF_VAR_repo_url: "https://github.com/andrefaria24/Homelab"
+      TF_VAR_proxmox_node: "proxmox-1"
+
+    steps:
+      - name: Check module filter
+        id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.module }}" != "all" ] && [ "${{ inputs.module }}" != "${{ matrix.module }}" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configure AWS credentials via GitHub OIDC (S3 state)
+        if: steps.filter.outputs.run == 'true'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::337501927775:role/github-actions-homelab-tfstate
+          aws-region: us-east-2
+
+      - name: Request GitHub OIDC JWT for Vault
+        if: steps.filter.outputs.run == 'true'
+        id: oidc
+        run: |
+          JWT=$(curl -fsSL -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://github.com/andrefaria24" | jq -r '.value')
+          echo "::add-mask::${JWT}"
+          echo "TERRAFORM_VAULT_AUTH_JWT=${JWT}" >> "$GITHUB_ENV"
+
+      - name: Configure Vault provider for JWT auth (terraform-plan)
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          cat > "terraform/${{ matrix.module }}/vault_provider.tf" <<'EOF'
+          provider "vault" {
+            address         = var.vault_address
+            skip_tls_verify = false
+
+            auth_login_jwt {
+              mount = "jwt-github"
+              role  = "terraform-plan"
+            }
+          }
+          EOF
+
+      - name: Terraform Init & Plan (summary only)
+        if: steps.filter.outputs.run == 'true'
+        id: plan
+        working-directory: terraform/${{ matrix.module }}
+        run: |
+          set -o pipefail
+          terraform init -input=false -no-color >/dev/null
+          terraform validate -no-color
+          set +e
+          terraform plan -input=false -no-color -detailed-exitcode > /tmp/plan.out 2>&1
+          RC=$?
+          set -e
+          SUMMARY=$(grep -E '^(No changes.|Plan: )' /tmp/plan.out | tail -n 1 || true)
+          if [ "$RC" -eq 0 ]; then
+            SUMMARY="${SUMMARY:-No changes.}"
+            STATUS="No changes"
+          elif [ "$RC" -eq 2 ]; then
+            SUMMARY="${SUMMARY:-Changes detected.}"
+            STATUS="Changes detected"
+          else
+            SUMMARY="Plan failed (exit code ${RC}). Check runner logs."
+            STATUS="Failed"
+            tail -n 30 /tmp/plan.out | sed -E 's/(token|secret|password|key)[[:space:]]*[:=][[:space:]]*[^[:space:]]+/\1=***REDACTED***/Ig'
+          fi
+          rm -f /tmp/plan.out
+          echo "status=${STATUS}" >> "$GITHUB_OUTPUT"
+          echo "summary=${SUMMARY}" >> "$GITHUB_OUTPUT"
+          echo "exit_code=${RC}" >> "$GITHUB_OUTPUT"
+          if [ "$RC" -eq 1 ]; then
+            exit 1
+          fi
+
+      - name: Post change-count summary to PR (no secrets/attributes)
+        if: always() && github.event_name == 'pull_request' && steps.filter.outputs.run == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          MODULE: ${{ matrix.module }}
+          PLAN_STATUS: ${{ steps.plan.outputs.status }}
+          PLAN_SUMMARY: ${{ steps.plan.outputs.summary }}
+        with:
+          script: |
+            const mod = process.env.MODULE;
+            const status = process.env.PLAN_STATUS || "Failed";
+            const summary = process.env.PLAN_SUMMARY || "Plan did not produce a summary.";
+            const marker = `<!-- terraform-plan-${mod} -->`;
+            const body = [
+              marker,
+              `### Terraform Plan (`${mod}`): ${status}`,
+              `- **Summary**: \`${summary}\``,
+              `- **Auth**: Vault \`jwt-github/terraform-plan\` + AWS OIDC (no static tokens)`,
+            ].join("\n");
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }

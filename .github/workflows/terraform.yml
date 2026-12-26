@@ -120,9 +120,11 @@ jobs:
             tail -n 30 /tmp/plan.out | sed -E 's/(token|secret|password|key)[[:space:]]*[:=][[:space:]]*[^[:space:]]+/\1=***REDACTED***/Ig'
           fi
           rm -f /tmp/plan.out
-          echo "status=${STATUS}" >> "$GITHUB_OUTPUT"
-          echo "summary=${SUMMARY}" >> "$GITHUB_OUTPUT"
-          echo "exit_code=${RC}" >> "$GITHUB_OUTPUT"
+          {
+            echo "status=${STATUS}"
+            echo "summary=${SUMMARY}"
+            echo "exit_code=${RC}"
+          } >> "$GITHUB_OUTPUT"
           if [ "$RC" -eq 1 ]; then
             exit 1
           fi

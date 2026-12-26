@@ -1,0 +1,4 @@
+# Verified non-secret placeholders in historical commits (env var reference and .example dummy tokens)
+e222f6e30e958799668b042a403ea5d738dc3b00:docker/obsidian-stack.yml:curl-auth-user:21
+181b057c34540ef76076a1836b647dbe1737410b:terraform/proxmox/terraform.auto.tfvars.example:generic-api-key:2
+38d9b5ff54cb5c4a88b50c98f5f40a9d87b97641:terraform/tfe/terraform.auto.tfvars.example:generic-api-key:2

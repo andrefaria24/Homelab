@@ -83,8 +83,11 @@ jobs:
         run: yamllint -c .yamllint.yml ansible/
 
       - name: Install Ansible collections
-        if: hashFiles('ansible/requirements.yml') != ''
-        run: ansible-galaxy collection install -r ansible/requirements.yml
+        run: |
+          if [ -f ansible/requirements.yml ]; then
+            ansible-galaxy collection install -r ansible/requirements.yml
+          fi
+          ansible-galaxy collection install ansible.posix community.general
 
       - name: Ansible playbook syntax check
         run: |
@@ -111,6 +114,18 @@ jobs:
         run: yamllint -c .yamllint.yml docker/ .github/
 
       - name: Validate Docker Swarm stack files
+        env:
+          AWS_REGION: "/tmp/ci-placeholder"
+          CERTS_DIR: "/tmp/ci-placeholder"
+          DATA_DIR: "/tmp/ci-placeholder"
+          DOCKER_SWARM_STORAGE: "/tmp/ci-placeholder"
+          HOMELAB_CA_CERTS: "/tmp/ci-placeholder"
+          LOG_DIR: "/tmp/ci-placeholder"
+          PULSE_AUTH_PASS: "/tmp/ci-placeholder"
+          PULSE_AUTH_USER: "/tmp/ci-placeholder"
+          REDIS_PASSWORD: "/tmp/ci-placeholder"
+          VAULT_AWSKMS_SEAL_KEY_ID: "/tmp/ci-placeholder"
+          VAULT_CONFIG_HCL: "/tmp/ci-placeholder"
         run: |
           for f in docker/*-stack.yml; do
             echo "Validating $f..."

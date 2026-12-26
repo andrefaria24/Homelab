@@ -1,3 +1,4 @@
+# CI check: verify ephemeral LAN runner terraform plan (temporary, safe to remove)
 # Vault audit logging (G05)
 # Two independent devices ensure Vault does not block requests if the NAS bind
 # mount (/vault/logs) becomes temporarily unavailable.

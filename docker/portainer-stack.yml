@@ -1,6 +1,6 @@
 services:
   portainer:
-    image: portainer/portainer-ce:2.45.3
+    image: portainer/portainer-ce:2.45.6
     # portainer/agent (non-Edge Swarm mode) generates an ephemeral self-signed TLS
     # cert with an empty subject/issuer and has no flag for a custom server cert/CA.
     # AGENT_SECRET enforces cryptographic HMAC request authentication over the
@@ -30,7 +30,7 @@ services:
       replicas: 1
 
   agent:
-    image: portainer/agent:2.45.3
+    image: portainer/agent:2.45.6
     environment:
       AGENT_SECRET: ${AGENT_SECRET}
     volumes:

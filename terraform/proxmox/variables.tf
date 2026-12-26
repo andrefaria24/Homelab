@@ -13,3 +13,4 @@ variable "proxmox_api_url" {
   type        = string
   default     = "https://proxmox-1.local.andrecfaria.com:8006/api2/json"
 }
+# CI verification: LAN runner plan check (no-op comment).

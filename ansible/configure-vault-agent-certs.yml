@@ -139,6 +139,15 @@
         heartbeat_service_unit.changed or
         heartbeat_timer_unit.changed
 
+    - name: Deploy pmxcfs-safe pveproxy certificate install script on Proxmox nodes
+      ansible.builtin.copy:
+        src: files/vault-agent-install-pve.sh
+        dest: /usr/local/sbin/vault-agent-install-pve.sh
+        owner: root
+        group: root
+        mode: "0755"
+      when: ansible_hostname is match('proxmox-')
+
     - name: Check whether Vault Agent config is present
       ansible.builtin.stat:
         path: "{{ vault_agent_dir }}/agent.hcl"

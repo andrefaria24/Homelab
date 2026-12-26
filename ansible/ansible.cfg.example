@@ -1,3 +1,9 @@
 [defaults]
-remote_user=ansible
-private_key_file=~/.ssh/id_rsa
+remote_user = faria135
+private_key_file = ~/.ssh/id_ed25519
+
+[ssh_connection]
+# OpenSSH automatically presents <private_key_file>-cert.pub when present.
+# Run ./sign-ssh-cert.sh before ansible-playbook to obtain a short-lived (10m)
+# Vault-signed SSH certificate from ssh-client-signer/sign/ansible.
+ssh_args = -o ControlMaster=auto -o ControlPersist=60s -o IdentitiesOnly=yes

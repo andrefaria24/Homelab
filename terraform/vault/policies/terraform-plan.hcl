@@ -56,7 +56,7 @@ path "kv/data/portainer/*" {
   capabilities = ["read"]
 }
 
-path "kv/data/google/oidc/vault" {
+path "kv/data/google/oidc/*" {
   capabilities = ["read"]
 }
 
@@ -74,4 +74,8 @@ path "auth/token/create" {
 
 path "auth/token/lookup-self" {
   capabilities = ["read"]
+}
+
+path "ssh-client-signer/*" {
+  capabilities = ["read", "list"]
 }

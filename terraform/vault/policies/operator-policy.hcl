@@ -32,3 +32,11 @@ path "sys/mounts" {
 path "sys/internal/ui/mounts/*" {
   capabilities = ["read"]
 }
+
+path "ssh-client-signer/sign/ansible" {
+  capabilities = ["create", "update"]
+}
+
+path "ssh-client-signer/public_key" {
+  capabilities = ["read"]
+}

@@ -1,9 +1,13 @@
-vault_address = "https://vault.domain.local:8200"
+vault_address = "https://vault.domain.local"
 
-cn_root     = "domain.local"
-issuer_name = "domain.local-root"
+cn_root         = "domain.local"
+issuer_name     = "domain.local-root"
 allowed_domains = ["domain.local"]
 
 google_allowed_redirect_uris = ["https://vault.domain.local/ui/vault/auth/oidc/oidc/callback"]
-google_client_id             = "00000000000-xxxxxxxxxxxxxxx123456.apps.googleusercontent.com"
-google_client_secret         = "XOOO-xxxxxxxxxxxxxx1234_X00"
+
+# Optional overrides (by default, client_id is read from kv/google/oidc/vault-client-id
+# and client_secret is read ephemerally from kv/google/oidc/vault).
+# google_client_id             = "00000000000-xxxxxxxxxxxxxxx123456.apps.googleusercontent.com"
+# google_client_secret         = "XOOO-xxxxxxxxxxxxxx1234_X00"
+# google_client_secret_version = 1

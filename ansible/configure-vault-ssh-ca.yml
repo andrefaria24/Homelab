@@ -1,0 +1,46 @@
+---
+- name: Configure Vault SSH User CA on Linux hosts
+  hosts: docker_mgr_nodes:docker_wrk_nodes
+  become: true
+  gather_facts: false
+  vars:
+    vault_addr: "{{ lookup('env', 'VAULT_ADDR') | default('https://vault.local.andrecfaria.com', true) }}"
+    vault_ssh_ca_mount: ssh-client-signer
+    vault_ssh_ca_key_path: /etc/ssh/trusted-user-ca-keys.pem
+    vault_ssh_ca_conf_path: /etc/ssh/sshd_config.d/60-vault-ssh-ca.conf
+  tasks:
+    - name: Fetch Vault SSH CA public key
+      ansible.builtin.uri:
+        url: "{{ vault_addr }}/v1/{{ vault_ssh_ca_mount }}/public_key"
+        return_content: true
+      delegate_to: localhost
+      become: false
+      run_once: true
+      register: vault_ssh_ca_response
+
+    - name: Install Vault SSH CA public key
+      ansible.builtin.copy:
+        content: "{{ vault_ssh_ca_response.content | trim }}
+"
+        dest: "{{ vault_ssh_ca_key_path }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload sshd
+
+    - name: Enable TrustedUserCAKeys in sshd_config.d
+      ansible.builtin.copy:
+        content: "TrustedUserCAKeys {{ vault_ssh_ca_key_path }}
+"
+        dest: "{{ vault_ssh_ca_conf_path }}"
+        owner: root
+        group: root
+        mode: "0644"
+        validate: "sshd -t -f /etc/ssh/sshd_config"
+      notify: Reload sshd
+
+  handlers:
+    - name: Reload sshd
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded

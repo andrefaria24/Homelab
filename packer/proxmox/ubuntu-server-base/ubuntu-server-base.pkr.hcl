@@ -14,6 +14,11 @@ variable "proxmox_node" {
   type = string
 }
 
+variable "proxmox_url" {
+  type    = string
+  default = "https://proxmox-1.local.andrecfaria.com:8006/api2/json"
+}
+
 variable "ubuntu_iso_file" {
   type = string
 }
@@ -35,9 +40,9 @@ variable "ssh_password" {
 source "proxmox-iso" "ubuntu-server-template" {
 
   # Proxmox Connection Settings
-  proxmox_url              = vault("/kvv2/data/proxmox/terraform", "api_url")
-  username                 = vault("/kvv2/data/proxmox/terraform", "api_token_id")
-  token                    = vault("/kvv2/data/proxmox/terraform", "api_token_secret")
+  proxmox_url              = var.proxmox_url
+  username                 = vault("/kv/data/proxmox/terraform-api-token", "username")
+  token                    = vault("/kv/data/proxmox/terraform-api-token", "credential")
   insecure_skip_tls_verify = false
 
   # VM General Settings

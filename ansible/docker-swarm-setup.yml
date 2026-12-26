@@ -7,7 +7,6 @@
     docker_data_root: /var/lib/docker
     pulse_data_dir: /var/lib/pulse/data
     game_collection_data_dir: /var/lib/game-collection/data
-    nine_router_data_dir: /var/lib/9router/data
     litellm_postgres_data_dir: /var/lib/litellm/postgres
     litellm_redis_data_dir: /var/lib/litellm/redis
     docker_nfs_volume_dirs:
@@ -44,15 +43,6 @@
     - name: Ensure game collection local data directory exists on its designated node
       ansible.builtin.file:
         path: "{{ game_collection_data_dir }}"
-        state: directory
-        owner: "1000"
-        group: "1000"
-        mode: "0755"
-      when: inventory_hostname == groups['docker_mgr_nodes'][0]
-
-    - name: Ensure 9Router local data directory exists on its designated node
-      ansible.builtin.file:
-        path: "{{ nine_router_data_dir }}"
         state: directory
         owner: "1000"
         group: "1000"
@@ -149,20 +139,6 @@
       ansible.builtin.command:
         cmd: docker node update --label-add game_collection=true {{ ansible_hostname }}
       when: game_collection_node_label.stdout != "true"
-
-    - name: Read 9Router placement label
-      ansible.builtin.command:
-        cmd: >-
-          docker node inspect
-          --format {% raw %}'{{ index .Spec.Labels "nine_router" }}'{% endraw %}
-          {{ ansible_hostname }}
-      register: nine_router_node_label
-      changed_when: false
-
-    - name: Label the designated 9Router node
-      ansible.builtin.command:
-        cmd: docker node update --label-add nine_router=true {{ ansible_hostname }}
-      when: nine_router_node_label.stdout != "true"
 
     - name: Read LiteLLM placement label
       ansible.builtin.command:

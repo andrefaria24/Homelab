@@ -13,6 +13,12 @@ resource "vault_policy" "operator" {
   policy = file("policies/operator-policy.hcl")
 }
 
+# Least-privilege SSH certificate signing policy for Ansible and CI
+resource "vault_policy" "ssh_ansible" {
+  name   = "ssh-ansible"
+  policy = file("policies/ssh-ansible.hcl")
+}
+
 # Least-privilege Terraform module policies
 resource "vault_policy" "terraform_vault" {
   name   = "terraform-vault"

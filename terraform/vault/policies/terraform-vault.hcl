@@ -51,7 +51,7 @@ path "kv/metadata/*" {
   capabilities = ["read", "list"]
 }
 
-path "kv/data/google/oidc/vault" {
+path "kv/data/google/oidc/*" {
   capabilities = ["read"]
 }
 
@@ -65,4 +65,8 @@ path "auth/token/lookup-self" {
 
 path "auth/token/renew-self" {
   capabilities = ["update"]
+}
+
+path "ssh-client-signer/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
 }

@@ -103,14 +103,6 @@ variable "stack_configuration" {
         file_path_in_repository = "docker/nginx-reverse-proxy-stack.yml"
         active                  = true
       }
-      mealie = {
-        name                    = "mealie"
-        file_path_in_repository = "docker/mealie-stack.yml"
-      }
-      hermes = {
-        name                    = "hermes"
-        file_path_in_repository = "docker/hermes-stack.yml"
-      }
       game_collection = {
         name                    = "game-collection-stack"
         file_path_in_repository = "docker/game-collection-stack.yml"

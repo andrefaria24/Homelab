@@ -108,15 +108,7 @@ moved {
   to   = portainer_stack.stacks["nginx_reverse_proxy"]
 }
 
-moved {
-  from = portainer_stack.mealie
-  to   = portainer_stack.stacks["mealie"]
-}
 
-moved {
-  from = portainer_stack.hermes
-  to   = portainer_stack.stacks["hermes"]
-}
 
 locals {
   vault_docker_secret_names = toset([

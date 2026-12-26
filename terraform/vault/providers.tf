@@ -1,5 +1,6 @@
 terraform {
-  required_version = ">= 1.9.8"
+  # Write-only resource arguments (oidc_client_secret_wo) require Terraform 1.11+.
+  required_version = ">= 1.11.0"
 
   backend "s3" {
     bucket       = "andrefaria-homelab-tfstate-337501927775"
@@ -12,7 +13,7 @@ terraform {
   required_providers {
     vault = {
       source  = "hashicorp/vault"
-      version = "5.3.0"
+      version = "5.14.0"
     }
   }
 }

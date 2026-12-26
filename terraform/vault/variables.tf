@@ -23,21 +23,27 @@ variable "google_allowed_redirect_uris" {
   type        = list(string)
 }
 
-# Optional local overrides. When unset (e.g. in GitHub Actions CI, where the
-# gitignored terraform.auto.tfvars is absent), the values are read from Vault at
-# kv/google/oidc/vault (fields client_id and client_secret).
+# Optional local overrides. When unset, client_id is read from
+# kv/google/oidc/vault-client-id (non-secret) and client_secret is read
+# ephemerally from kv/google/oidc/vault (never stored in Terraform state).
 variable "google_client_id" {
-  description = "Google OIDC client ID (optional; defaults to kv/google/oidc/vault client_id)"
+  description = "Google OIDC client ID (optional; defaults to kv/google/oidc/vault-client-id)"
   type        = string
-  sensitive   = true
   default     = null
 }
 
 variable "google_client_secret" {
-  description = "Google OIDC client secret (optional; defaults to kv/google/oidc/vault client_secret)"
+  description = "Google OIDC client secret (optional; defaults to ephemeral kv/google/oidc/vault client_secret)"
   type        = string
   sensitive   = true
+  ephemeral   = true
   default     = null
+}
+
+variable "google_client_secret_version" {
+  description = "Increment when rotating the Google OIDC client secret in Vault to trigger an update via oidc_client_secret_wo"
+  type        = number
+  default     = 1
 }
 
 variable "vault_admin_emails" {
@@ -61,4 +67,16 @@ variable "github_branch" {
   description = "GitHub branch allowed to run apply roles via jwt-github"
   type        = string
   default     = "master"
+}
+
+variable "ssh_allowed_users" {
+  description = "Comma-separated SSH principals allowed by the Vault SSH ansible signing role"
+  type        = string
+  default     = "faria135"
+}
+
+variable "ssh_default_user" {
+  description = "Default SSH principal for the Vault SSH ansible signing role"
+  type        = string
+  default     = "faria135"
 }

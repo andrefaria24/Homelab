@@ -23,6 +23,11 @@ path "sys/mounts/*" {
   capabilities = ["read"]
 }
 
+# vault_jwt_auth_backend reads auth mount tune settings during refresh
+path "sys/mounts/auth/*" {
+  capabilities = ["read", "sudo"]
+}
+
 path "sys/policies/acl/*" {
   capabilities = ["read", "list"]
 }

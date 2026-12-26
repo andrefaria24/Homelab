@@ -42,7 +42,7 @@ concurrency:
 jobs:
   plan:
     name: Plan (${{ matrix.module }})
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.action == 'plan')
+    if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.action == 'plan')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, linux, homelab]
     permissions:
       contents: read
@@ -191,7 +191,7 @@ jobs:
 
   apply:
     name: Gated Apply (${{ matrix.module }})
-    if: (github.event_name == 'push' && vars.ENABLE_GATED_CD == 'true') || (github.event_name == 'workflow_dispatch' && inputs.action == 'apply')
+    if: ((github.event_name == 'push' && vars.ENABLE_GATED_CD == 'true') || (github.event_name == 'workflow_dispatch' && inputs.action == 'apply')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, linux, homelab]
     environment: homelab-production
     permissions:
@@ -270,7 +270,7 @@ jobs:
   verify:
     name: Post-Deploy Health Verification
     needs: apply
-    if: success()
+    if: success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, linux, homelab]
     environment: homelab-production
     steps:

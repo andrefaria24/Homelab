@@ -150,3 +150,28 @@ resource "vault_jwt_auth_backend_role" "github_terraform_plan" {
   token_ttl      = 600
   token_max_ttl  = 1800
 }
+
+# AppRole authentication for unattended Vault Agent PKI renewal daemons (G14)
+resource "vault_auth_backend" "approle" {
+  type = "approle"
+  path = "approle"
+
+  tune {
+    listing_visibility = "hidden"
+    default_lease_ttl  = "1h"
+    max_lease_ttl      = "4h"
+    token_type         = "default-service"
+  }
+}
+
+resource "vault_approle_auth_backend_role" "vault_agent" {
+  for_each = toset(["docker-1", "proxmox-1", "proxmox-2", "pi"])
+
+  backend            = vault_auth_backend.approle.path
+  role_name          = "vault-agent-${each.key}"
+  token_policies     = [vault_policy.pki_agent.name]
+  token_ttl          = 3600
+  token_max_ttl      = 14400
+  secret_id_ttl      = 0
+  secret_id_num_uses = 0
+}

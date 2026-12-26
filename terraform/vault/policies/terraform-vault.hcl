@@ -70,3 +70,7 @@ path "auth/token/renew-self" {
 path "ssh-client-signer/*" {
   capabilities = ["create", "read", "update", "delete", "list"]
 }
+
+path "auth/approle/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}

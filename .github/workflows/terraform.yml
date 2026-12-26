@@ -1,4 +1,4 @@
-name: Terraform Plan (LAN Runner + Vault JWT)
+name: Terraform Plan & Gated Apply (LAN Runner + Vault JWT)
 
 on:
   pull_request:
@@ -6,10 +6,23 @@ on:
     paths:
       - "terraform/**"
       - ".github/workflows/terraform.yml"
+  push:
+    branches: [master]
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform.yml"
   workflow_dispatch:
     inputs:
+      action:
+        description: "Terraform action to run"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - apply
       module:
-        description: "Terraform module to plan (or all)"
+        description: "Terraform module to target (or all)"
         required: true
         default: "all"
         type: choice
@@ -23,12 +36,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: terraform-plan-${{ github.ref }}
+  group: terraform-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   plan:
     name: Plan (${{ matrix.module }})
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.action == 'plan')
     runs-on: [self-hosted, linux, homelab]
     permissions:
       contents: read
@@ -113,47 +127,48 @@ jobs:
             STATUS="No changes"
           elif [ "$RC" -eq 2 ]; then
             SUMMARY="${SUMMARY:-Changes detected.}"
-            STATUS="Changes detected"
+            STATUS="Changes planned"
           else
             SUMMARY="Plan failed (exit code ${RC}). Check runner logs."
             STATUS="Failed"
-            tail -n 30 /tmp/plan.out | sed -E 's/(token|secret|password|key)[[:space:]]*[:=][[:space:]]*[^[:space:]]+/\1=***REDACTED***/Ig'
           fi
-          rm -f /tmp/plan.out
-          {
-            echo "status=${STATUS}"
-            echo "summary=${SUMMARY}"
-            echo "exit_code=${RC}"
-          } >> "$GITHUB_OUTPUT"
+          echo "summary=${SUMMARY}" >> "$GITHUB_OUTPUT"
+          echo "status=${STATUS}" >> "$GITHUB_OUTPUT"
+          echo "rc=${RC}" >> "$GITHUB_OUTPUT"
+          echo "### Terraform Plan: ${{ matrix.module }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Status:** ${STATUS}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Summary:** ${SUMMARY}" >> "$GITHUB_STEP_SUMMARY"
           if [ "$RC" -eq 1 ]; then
+            grep -E '^Error:' /tmp/plan.out | head -n 20 || true
             exit 1
           fi
 
-      - name: Post change-count summary to PR (no secrets/attributes)
-        if: always() && github.event_name == 'pull_request' && steps.filter.outputs.run == 'true'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      - name: Post summary-only PR comment
+        if: github.event_name == 'pull_request' && steps.filter.outputs.run == 'true' && always()
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
-          MODULE: ${{ matrix.module }}
-          PLAN_STATUS: ${{ steps.plan.outputs.status }}
-          PLAN_SUMMARY: ${{ steps.plan.outputs.summary }}
+          TF_MODULE: ${{ matrix.module }}
+          TF_STATUS: ${{ steps.plan.outputs.status }}
+          TF_SUMMARY: ${{ steps.plan.outputs.summary }}
         with:
           script: |
-            const mod = process.env.MODULE;
-            const status = process.env.PLAN_STATUS || "Failed";
-            const summary = process.env.PLAN_SUMMARY || "Plan did not produce a summary.";
-            const marker = `<!-- terraform-plan-${mod} -->`;
+            const mod = process.env.TF_MODULE;
+            const status = process.env.TF_STATUS || 'Unknown';
+            const summary = process.env.TF_SUMMARY || 'No summary captured.';
+            const marker = '<!-- terraform-plan:' + mod + ' -->';
             const body = [
               marker,
-              '### Terraform Plan (`' + mod + '`): ' + status,
-              `- **Summary**: \`${summary}\``,
-              `- **Auth**: Vault \`jwt-github/terraform-plan\` + AWS OIDC (no static tokens)`,
-            ].join("\n");
+              '### Terraform Plan (' + String.fromCharCode(96) + mod + String.fromCharCode(96) + ')',
+              '- **Status:** ' + status,
+              '- **Summary:** ' + summary,
+              '- *Note: Full diff omitted from PR comments to prevent secret exposure.*'
+            ].join('\n');
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
             });
-            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            const existing = comments.find(c => c.body && c.body.includes(marker));
             if (existing) {
               await github.rest.issues.updateComment({
                 owner: context.repo.owner,
@@ -169,3 +184,113 @@ jobs:
                 body,
               });
             }
+
+  apply:
+    name: Gated Apply (${{ matrix.module }})
+    if: (github.event_name == 'push' && vars.ENABLE_GATED_CD == 'true') || (github.event_name == 'workflow_dispatch' && inputs.action == 'apply')
+    runs-on: [self-hosted, linux, homelab]
+    environment: homelab-production
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        module: [vault, proxmox, portainer]
+
+    env:
+      TF_IN_AUTOMATION: "true"
+      VAULT_ADDR: "https://vault.local.andrecfaria.com"
+      TF_VAR_vault_address: "https://vault.local.andrecfaria.com"
+      TF_VAR_cn_root: "local.andrecfaria.com"
+      TF_VAR_issuer_name: "Homelab Root CA"
+      TF_VAR_allowed_domains: '["local.andrecfaria.com"]'
+      TF_VAR_google_allowed_redirect_uris: '["https://vault.local.andrecfaria.com/ui/vault/auth/oidc/oidc/callback", "http://localhost:8250/oidc/callback"]'
+      TF_VAR_portainer_address: "https://portainer.local.andrecfaria.com"
+      TF_VAR_repo_url: "https://github.com/andrefaria24/Homelab"
+      TF_VAR_proxmox_node: "proxmox-1"
+
+    steps:
+      - name: Check module filter
+        id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.module }}" != "all" ] && [ "${{ inputs.module }}" != "${{ matrix.module }}" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configure AWS credentials via GitHub OIDC (S3 state)
+        if: steps.filter.outputs.run == 'true'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::337501927775:role/github-actions-homelab-tfstate
+          aws-region: us-east-2
+
+      - name: Request GitHub OIDC JWT for Vault
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          JWT=$(curl -fsSL -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://github.com/andrefaria24" | jq -r '.value')
+          echo "::add-mask::${JWT}"
+          echo "TERRAFORM_VAULT_AUTH_JWT=${JWT}" >> "$GITHUB_ENV"
+
+      - name: Configure Vault provider for module apply role (terraform-${{ matrix.module }})
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          cat > "terraform/${{ matrix.module }}/vault_provider.tf" <<EOF
+          provider "vault" {
+            address         = var.vault_address
+            skip_tls_verify = false
+
+            auth_login_jwt {
+              mount = "jwt-github"
+              role  = "terraform-${{ matrix.module }}"
+            }
+          }
+          EOF
+
+      - name: Terraform Init & Apply
+        if: steps.filter.outputs.run == 'true'
+        working-directory: terraform/${{ matrix.module }}
+        run: |
+          set -o pipefail
+          terraform init -input=false -no-color >/dev/null
+          terraform validate -no-color
+          terraform apply -input=false -auto-approve -no-color | grep -E '^(Apply complete!|No changes.|Error:)' || true
+
+  verify:
+    name: Post-Deploy Health Verification
+    needs: apply
+    if: success()
+    runs-on: [self-hosted, linux, homelab]
+    environment: homelab-production
+    steps:
+      - name: Trigger configured Portainer stack webhooks (optional)
+        if: env.PORTAINER_STACK_WEBHOOKS != ''
+        env:
+          PORTAINER_STACK_WEBHOOKS: ${{ secrets.PORTAINER_STACK_WEBHOOKS }}
+        run: |
+          for hook in $PORTAINER_STACK_WEBHOOKS; do
+            curl -fsS -X POST "$hook" >/dev/null
+          done
+
+      - name: Verify Vault, internal services, and games.andrecfaria.com
+        run: |
+          set -euo pipefail
+          curl -fsS https://vault.local.andrecfaria.com/v1/sys/health | jq -e '.initialized == true and .sealed == false' >/dev/null
+          for url in             https://portainer.local.andrecfaria.com             https://monitoring.local.andrecfaria.com             https://nginx.local.andrecfaria.com             https://pulse.local.andrecfaria.com             https://convertx.local.andrecfaria.com             https://proxmox-1.local.andrecfaria.com:8006             https://proxmox-2.local.andrecfaria.com:8006; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$url")
+            echo "$url -> $code"
+            test "$code" -ge 200 -a "$code" -lt 400
+          done
+          games_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://games.andrecfaria.com)
+          echo "https://games.andrecfaria.com -> $games_code"
+          test "$games_code" = "307" -o "$games_code" = "200"
+          health_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://games.andrecfaria.com/api/health)
+          echo "https://games.andrecfaria.com/api/health -> $health_code"
+          test "$health_code" = "200"

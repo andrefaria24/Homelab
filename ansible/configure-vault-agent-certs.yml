@@ -1,0 +1,164 @@
+---
+- name: Configure HashiCorp Vault Agent for automated 30-day PKI certificates
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    vault_address: "https://vault.local.andrecfaria.com"
+    vault_version: "2.2.1"
+    vault_binary_path: /usr/local/bin/vault
+    vault_agent_dir: /etc/vault-agent
+    vault_agent_service_name: vault-agent
+
+  tasks:
+    - name: Ensure Vault Agent directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop:
+        - "{{ vault_agent_dir }}"
+        - "{{ vault_agent_dir }}/templates"
+        - "{{ vault_agent_dir }}/bundles"
+
+    - name: Check whether Vault binary is installed
+      ansible.builtin.command:
+        cmd: command -v vault
+      register: vault_bin_check
+      changed_when: false
+      failed_when: false
+
+    - name: Install unzip package when Vault binary is missing
+      ansible.builtin.package:
+        name: unzip
+        state: present
+      when: vault_bin_check.rc != 0
+
+    - name: Download and install pinned Vault binary on x86_64 hosts
+      ansible.builtin.unarchive:
+        src: "https://releases.hashicorp.com/vault/{{ vault_version }}/vault_{{ vault_version }}_linux_amd64.zip"
+        dest: /usr/local/bin
+        remote_src: true
+        include:
+          - vault
+        mode: "0755"
+      when:
+        - vault_bin_check.rc != 0
+        - ansible_architecture == "x86_64"
+
+    - name: Resolve installed Vault binary path
+      ansible.builtin.command:
+        cmd: command -v vault
+      register: vault_bin_resolved
+      changed_when: false
+
+    - name: Deploy Vault Agent systemd unit
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ vault_agent_service_name }}.service"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=HashiCorp Vault Agent (Homelab PKI Certificate Automation)
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          ExecStart={{ vault_bin_resolved.stdout | trim }} agent -config={{ vault_agent_dir }}/agent.hcl
+          ExecReload=/bin/kill -HUP $MAINPID
+          Restart=on-failure
+          RestartSec=10s
+          LimitNOFILE=65536
+
+          [Install]
+          WantedBy=multi-user.target
+      register: vault_agent_unit
+
+    - name: Deploy Uptime Kuma heartbeat script for Vault Agent
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/vault-agent-kuma-heartbeat.sh
+        owner: root
+        group: root
+        mode: "0755"
+        content: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          URL="$(cat {{ vault_agent_dir }}/kuma-push-url)"
+          if systemctl is-active --quiet {{ vault_agent_service_name }}.service; then
+            curl -fsS --max-time 10 "${URL}?status=up&msg=vault-agent+active&ping=1" >/dev/null
+          else
+            curl -fsS --max-time 10 "${URL}?status=down&msg=vault-agent+inactive" >/dev/null || true
+            exit 1
+          fi
+
+    - name: Deploy Uptime Kuma heartbeat systemd service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/vault-agent-heartbeat.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Vault Agent Uptime Kuma Heartbeat
+          After=network-online.target {{ vault_agent_service_name }}.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/vault-agent-kuma-heartbeat.sh
+      register: heartbeat_service_unit
+
+    - name: Deploy Uptime Kuma heartbeat systemd timer
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/vault-agent-heartbeat.timer
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Run Vault Agent Uptime Kuma Heartbeat every 60s
+
+          [Timer]
+          OnBootSec=30s
+          OnUnitActiveSec=60s
+          AccuracySec=10s
+
+          [Install]
+          WantedBy=timers.target
+      register: heartbeat_timer_unit
+
+    - name: Reload systemd daemon when unit files change
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: >-
+        vault_agent_unit.changed or
+        heartbeat_service_unit.changed or
+        heartbeat_timer_unit.changed
+
+    - name: Check whether Vault Agent config is present
+      ansible.builtin.stat:
+        path: "{{ vault_agent_dir }}/agent.hcl"
+      register: vault_agent_config_stat
+
+    - name: Enable and start Vault Agent service
+      ansible.builtin.systemd:
+        name: "{{ vault_agent_service_name }}.service"
+        enabled: true
+        state: started
+      when: vault_agent_config_stat.stat.exists
+
+    - name: Check whether Uptime Kuma push URL is configured
+      ansible.builtin.stat:
+        path: "{{ vault_agent_dir }}/kuma-push-url"
+      register: kuma_push_url_stat
+
+    - name: Enable and start Vault Agent Uptime Kuma heartbeat timer
+      ansible.builtin.systemd:
+        name: vault-agent-heartbeat.timer
+        enabled: true
+        state: started
+      when: kuma_push_url_stat.stat.exists

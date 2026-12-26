@@ -1,12 +1,12 @@
 ---
-- name: Install local.andrecfaria.com CA certificate
+- name: Install local.andrecfaria.com CA certificate from Vault PKI
   hosts: all
   become: true
   gather_facts: true
 
   vars:
     local_ca_certificate_name: local.andrecfaria.com-ca-chain
-    local_ca_certificate_src: "./files/{{ local_ca_certificate_name }}.pem"
+    vault_ca_chain_url: "https://vault.local.andrecfaria.com/v1/local-andrecfaria-com-root/ca_chain"
     supported_ca_trust_os_families:
       - Alpine
       - Archlinux
@@ -46,22 +46,6 @@
         update_command: update-ca-certificates
 
   pre_tasks:
-    - name: Verify local CA certificate exists on Ansible controller
-      ansible.builtin.stat:
-        path: "{{ local_ca_certificate_src }}"
-      delegate_to: localhost
-      become: false
-      run_once: true
-      register: local_ca_certificate_stat
-
-    - name: Fail when local CA certificate is missing
-      ansible.builtin.assert:
-        that:
-          - local_ca_certificate_stat.stat.exists
-          - local_ca_certificate_stat.stat.isreg
-        fail_msg: "Expected CA certificate at {{ local_ca_certificate_src }}"
-      run_once: true
-
     - name: Confirm target is a supported Linux distribution
       ansible.builtin.assert:
         that:
@@ -70,6 +54,23 @@
         fail_msg: >-
           {{ inventory_hostname }} is {{ ansible_system }} / {{ ansible_facts.os_family }},
           which is not covered by this playbook.
+
+    - name: Fetch Homelab Root CA chain from Vault PKI
+      ansible.builtin.uri:
+        url: "{{ vault_ca_chain_url }}"
+        return_content: true
+        validate_certs: false
+      delegate_to: localhost
+      become: false
+      run_once: true
+      register: vault_ca_chain_response
+
+    - name: Verify fetched CA chain is valid PEM
+      ansible.builtin.assert:
+        that:
+          - "'BEGIN CERTIFICATE' in vault_ca_chain_response.content"
+        fail_msg: "Vault PKI did not return a valid PEM CA chain from {{ vault_ca_chain_url }}"
+      run_once: true
 
   tasks:
     - name: Select certificate trust store configuration
@@ -92,7 +93,7 @@
 
     - name: Install local.andrecfaria.com CA certificate
       ansible.builtin.copy:
-        src: "{{ local_ca_certificate_src }}"
+        content: "{{ vault_ca_chain_response.content }}"
         dest: >-
           {{ ca_trust_settings.anchor_dir }}/{{ local_ca_certificate_name }}.{{ ca_trust_settings.anchor_extension }}
         owner: root

@@ -79,3 +79,7 @@ path "auth/token/lookup-self" {
 path "ssh-client-signer/*" {
   capabilities = ["read", "list"]
 }
+
+path "auth/approle/*" {
+  capabilities = ["read", "list"]
+}

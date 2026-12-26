@@ -160,3 +160,32 @@ jobs:
 
       - name: Run gitleaks scan (redacted)
         run: gitleaks git --redact --verbose
+
+  trivy:
+    name: Trivy IaC, vulnerability & secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Trivy vulnerability & secret scan (HIGH/CRITICAL fail)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln,secret"
+          severity: "HIGH,CRITICAL"
+          ignore-unfixed: true
+          skip-dirs: "_archive"
+          format: "table"
+          exit-code: "1"
+
+      - name: Trivy IaC misconfiguration scan (advisory report)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "config"
+          scan-ref: "."
+          severity: "HIGH,CRITICAL"
+          skip-dirs: "_archive"
+          format: "table"
+          exit-code: "0"

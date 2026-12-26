@@ -39,3 +39,9 @@ resource "vault_policy" "terraform_plan" {
   name   = "terraform-plan"
   policy = file("policies/terraform-plan.hcl")
 }
+
+# Least-privilege PKI certificate issuance policy for Vault Agent
+resource "vault_policy" "pki_agent" {
+  name   = "pki-agent"
+  policy = file("policies/pki-agent.hcl")
+}

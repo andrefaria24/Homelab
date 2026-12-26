@@ -132,12 +132,16 @@ jobs:
             SUMMARY="Plan failed (exit code ${RC}). Check runner logs."
             STATUS="Failed"
           fi
-          echo "summary=${SUMMARY}" >> "$GITHUB_OUTPUT"
-          echo "status=${STATUS}" >> "$GITHUB_OUTPUT"
-          echo "rc=${RC}" >> "$GITHUB_OUTPUT"
-          echo "### Terraform Plan: ${{ matrix.module }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Status:** ${STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Summary:** ${SUMMARY}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "summary=${SUMMARY}"
+            echo "status=${STATUS}"
+            echo "rc=${RC}"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Terraform Plan: ${{ matrix.module }}"
+            echo "- **Status:** ${STATUS}"
+            echo "- **Summary:** ${SUMMARY}"
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ "$RC" -eq 1 ]; then
             grep -E '^Error:' /tmp/plan.out | head -n 20 || true
             exit 1

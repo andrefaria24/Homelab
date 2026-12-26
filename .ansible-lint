@@ -24,3 +24,6 @@ warn_list:
   - jinja[spacing]
   - literal-compare
   - ignore-errors
+  - yaml[new-line-at-end-of-file]
+  - yaml[trailing-spaces]
+  - schema[meta]

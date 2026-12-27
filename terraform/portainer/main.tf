@@ -120,18 +120,8 @@ resource "portainer_docker_secret" "vault_aws_secret_access_key" {
 }
 
 moved {
-  from = portainer_stack.hello_world
-  to   = portainer_stack.stacks["hello_world"]
-}
-
-moved {
   from = portainer_stack.uptime_kuma
   to   = portainer_stack.stacks["uptime_kuma"]
-}
-
-moved {
-  from = portainer_stack.convertx
-  to   = portainer_stack.stacks["convertx"]
 }
 
 moved {

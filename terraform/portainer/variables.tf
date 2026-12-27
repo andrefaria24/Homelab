@@ -80,19 +80,10 @@ variable "stack_configuration" {
     }
 
     stacks = {
-      hello_world = {
-        name                    = "hello-world"
-        file_path_in_repository = "docker/hello-world-stack.yml"
-        update_interval         = "72h"
-      }
       uptime_kuma = {
         name                    = "uptime-kuma"
         file_path_in_repository = "docker/uptimekuma-stack.yml"
         active                  = true
-      }
-      convertx = {
-        name                    = "convertx"
-        file_path_in_repository = "docker/convertx-stack.yml"
       }
       pulse = {
         name                    = "pulse"
@@ -113,10 +104,6 @@ variable "stack_configuration" {
         name                    = "game-collection-stack"
         file_path_in_repository = "docker/game-collection-stack.yml"
         active                  = true
-      }
-      litellm = {
-        name                    = "litellm"
-        file_path_in_repository = "docker/litellm-stack.yml"
       }
       cloudflare_ddns = {
         name                    = "cloudflare-ddns"

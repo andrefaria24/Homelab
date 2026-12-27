@@ -12,7 +12,7 @@ Proxmox
             ├─ Git-backed application stacks
             └─ Persistent bind mounts on the shared NFS path
 
-Vault supplies secrets and PKI services to the environment.
+Vault supplies secrets, PKI and SSH certificates, and OIDC single sign-on to the environment.
 Nginx Proxy Manager provides HTTP/HTTPS ingress for internal applications.
 ```
 
@@ -24,40 +24,28 @@ The example Ansible inventory models one Swarm manager and three workers. Actual
 | --- | --- |
 | `docker/` | Docker Swarm stack files and the Vault server configuration |
 | `terraform/portainer/` | Portainer environment and Git-backed stack resources |
-| `terraform/vault/` | Vault auth methods, policies, KV v2, and PKI configuration |
+| `terraform/vault/` | Vault auth methods, identity, OIDC provider, policies, KV v2, PKI, SSH CA, and audit configuration |
 | `terraform/proxmox/` | Proxmox provider configuration and VM defaults |
 | `packer/proxmox/` | Ubuntu Server 24.04 and Windows Server 2022 templates |
-| `ansible/` | Docker installation, Swarm formation, storage mounts, CA installation, and Linux updates |
-| `_archive/` | Retired or superseded configurations; not part of the active deployment |
+| `ansible/` | Docker installation, Swarm formation, storage mounts, CA installation, Vault Agent certificates, SSH CA trust, and Linux updates |
+| `.github/workflows/` | Lint and validation checks, Terraform plans, and gated Terraform applies |
+| `_archive/` | Retired or superseded configurations; not part of the active deployment and excluded from Renovate updates |
 
 ## Docker Swarm stacks
 
-Portainer itself is bootstrapped from `docker/portainer-stack.yml`. Terraform then manages the Portainer environment and the other Git-backed stacks. The status below is the desired `active` setting in Terraform, not a real-time health report.
+Portainer itself is bootstrapped from `docker/portainer-stack.yml`. Terraform then manages the Portainer environment and the other Git-backed stacks. The status described under [Portainer deployment behavior](#portainer-deployment-behavior) is the desired `active` setting in Terraform, not a real-time health report.
 
-Each application stack has a health check for its primary service and uses a dedicated attachable overlay network. The Cloudflare DDNS updater is the exception: its image exposes no local endpoint to probe, so verify it through the container logs. Most persistent application data is bind-mounted from host paths supplied through Portainer variables. The Portainer agent is deployed globally and does not have an explicit Compose health check.
+Most application stacks have a health check for their primary service and use a dedicated attachable overlay network. The Cloudflare DDNS updater is an exception because its image exposes no local endpoint to probe, so verify it through the container logs. Portainer 2.45.6 is also verified through its published endpoint because its scratch-based server image does not provide a supported in-container health-check command. Most persistent application data is bind-mounted from host paths supplied through Portainer variables. The Portainer agent is deployed globally and does not have an explicit Compose health check.
 
-Pulse is intentionally pinned to the Swarm node labeled `pulse=true` and stores `/data` on that node at `/var/lib/pulse/data`. Pulse uses SQLite in WAL mode, so its database must not be placed on the shared NFS filesystem. The Swarm Ansible playbook creates the local directory on the first manager and applies the placement label. Pulse also has a 768 MiB memory limit and a bounded restart policy so a monitoring failure cannot exhaust an entire 2 GiB Docker node.
+Pulse is intentionally pinned to the Swarm node labeled `pulse=true` and stores `/data` on that node at `/var/lib/pulse/data`. Pulse uses SQLite in WAL mode, so its database must not be placed on the shared NFS filesystem. The Swarm Ansible playbook creates the local directory on the first manager and applies the placement label. Pulse also has a 1 GiB memory limit and a bounded restart policy so a monitoring failure cannot exhaust an entire 2 GiB Docker node. Before deploying Pulse, create the external Docker secrets `pulse_auth_user_v1` and `pulse_auth_pass_v1`.
 
 Game Collection is similarly pinned to the node labeled `game_collection=true` because its SQLite database uses WAL mode. Its private database is stored at `/var/lib/game-collection/data/game-collection.db`, outside Git, and the app is published on Swarm port `3002`. It also joins `homelab-proxy`, where reverse proxies can reach it at `game-collection:3000`.
 
-Import its database from a Windows workstation before enabling the stack:
+Before deploying Game Collection, create the external Docker secrets `game_collection_nextauth_secret_v1` and `game_collection_google_client_secret_v1`, and set `NEXTAUTH_URL`, `GOOGLE_CLIENT_ID`, and `INITIAL_ADMIN_EMAILS` in Portainer. To import its database, stop the service and transfer a consistent SQLite backup to the labeled node; do not copy a live database file or place the database on NFS.
 
-```powershell
-.\scripts\Import-GameCollectionDatabase.ps1
-```
+LiteLLM is retired. Its stack and router configuration are stored in `_archive/docker/litellm-stack.yml` and `_archive/docker/litellm-config.yaml`; see [`_archive/docker/litellm-README.md`](_archive/docker/litellm-README.md) for the former deployment details.
 
-The script takes a consistent SQLite backup, transfers it through Portainer to the labeled node, and removes its temporary Swarm service and config afterward. Override `-SourceDatabase` or `-TargetNode` when the defaults do not match the current environment.
-
-LiteLLM runs with PostgreSQL for persistent Admin UI, virtual-key, model, and spend data, plus Redis for shared rate limits, budgets, router state, and cache invalidation. All three services are pinned to the node labeled `litellm=true`; PostgreSQL and Redis data are stored locally at `/var/lib/litellm/postgres` and `/var/lib/litellm/redis`. The gateway is published on Swarm port `4000` and reverse proxies on `homelab-proxy` can reach it at `litellm:4000`.
-
-Before enabling LiteLLM, configure `LITELLM_MASTER_KEY`, `LITELLM_SALT_KEY`, `POSTGRES_PASSWORD`, `DATABASE_URL`, and `REDIS_PASSWORD` in Portainer. Generate long random values and prefix the two LiteLLM keys with `sk-`. Set `DATABASE_URL` to `postgresql://litellm:<URL-encoded POSTGRES_PASSWORD>@db:5432/litellm`; URL encoding is required when the password contains reserved characters. Preserve `LITELLM_SALT_KEY`: changing it makes provider credentials already stored in the database unreadable. The stack is inactive by default; run `ansible-playbook docker-swarm-setup.yml` first to create the local data directories and placement label.
-
-LiteLLM is started with `LITELLM_ENABLE_MCP_STDIO=true`, allowing MCP definitions stored through the Admin UI to launch subprocesses inside the LiteLLM container. Treat stdio MCP definitions as executable code: use pinned packages, restrict who can administer MCP servers, and give each server narrowly scoped credentials. Before registering a server, verify that its configured command exists in the pinned LiteLLM image.
-
-The router settings in `docker/litellm-config.yaml` are tuned for mixed-provider fallback chains. `drop_params` and `modify_params` let LiteLLM strip unsupported request parameters or adjust provider-incompatible reasoning parameters instead of failing the whole request. The router retries ordinary failures twice; rate-limit errors (including quota 429s) are not retried, and one rate-limit failure cools the deployment down for 60 seconds so the configured fallback chain can proceed. These settings cannot restore a provider quota; the router can only skip that deployment after it fails. Router and model settings saved through the Admin UI or API are persisted in PostgreSQL and override matching YAML values; inspect `/router/settings` and its `source` fields when live behavior differs from this file. DeepSeek thinking mode requires clients to replay `reasoning_content` across tool-enabled turns, which VS Code Chat does not reliably do, so a DeepSeek deployment used by `smart-router` must have thinking disabled or be excluded from those routes. Because Docker Swarm configs are immutable, changing the file also requires bumping the config name in `docker/litellm-stack.yml` and its `source`, currently `litellm_config_v3`.
-
-
-Nginx Proxy Manager, LiteLLM, Vault, and Uptime Kuma also join the external `homelab-proxy` overlay network. Proxy hosts should use the Swarm service names `litellm:4000`, `vault:8200`, and `uptime-kuma:3001` as their upstreams instead of routing back through a node's published ports. The Swarm Ansible playbook creates this network before Portainer deploys the stacks.
+Nginx Proxy Manager, Game Collection, Vault, and Uptime Kuma also join the external `homelab-proxy` overlay network. Proxy hosts should use the Swarm service names `game-collection:3000`, `vault:8200` (HTTPS), and `uptime-kuma:3001` as their upstreams instead of routing back through a node's published ports. The Swarm Ansible playbook creates this network before Portainer deploys the stacks.
 
 Nginx Proxy Manager itself currently runs as a restart-managed container on the first manager rather than as a Swarm task. Docker Engine 29.7.2 can leave orphaned `DOCKER-INGRESS` DNAT rules that black-hole its published ports. Run `ansible-playbook nginx-reverse-proxy-standalone.yml` after the Swarm setup; the playbook creates NPM on the local bridge first and attaches `homelab-proxy` afterward. Its Portainer stack intentionally has zero replicas and no published ports to prevent a competing ingress service.
 
@@ -65,25 +53,21 @@ The Ansible storage playbook mounts the NFS export `nas.local.andrecfaria.com:/v
 
 ### Dynamic DNS for the public portal
 
-`games.andrecfaria.com` points at the home WAN address, which can change. The `cloudflare-ddns` stack (`docker/cloudflare-ddns-stack.yml`) keeps the Cloudflare `A` record aligned with the current public IPv4 address. It checks every five minutes, manages only `games.andrecfaria.com`, and preserves the existing record's proxy status and TTL. IPv6 is disabled because the Swarm service does not use host networking, and `no-new-privileges` is intentionally omitted because that option has known failures under Proxmox/QEMU virtualization.
+`games.andrecfaria.com` is a CNAME to `andrecfaria.com`, whose `A` record points at the home WAN address, which can change. The `cloudflare-ddns` stack (`docker/cloudflare-ddns-stack.yml`) keeps the `andrecfaria.com` `A` record aligned with the current public IPv4 address. It checks at startup and then every hour (`UPDATE_CRON=0 */1 * * *`, UTC), manages only `andrecfaria.com`, and preserves the existing record's proxy status and TTL. Both public records are currently proxied through Cloudflare. IPv6 is disabled because the Swarm service does not use host networking, and `no-new-privileges` is intentionally omitted because that option has known failures under Proxmox/QEMU virtualization.
 
-The Cloudflare API token is stored as the Portainer-managed Docker secret `cloudflare_api_token_v3`. Terraform creates the secret through Portainer and the stack references it as an external secret. The token is read from 1Password at apply time and passed through a write-only argument, so it is not persisted in Terraform state.
+The Cloudflare API token is stored as the Portainer-managed Docker secret `cloudflare_api_token_v3`, which the stack references under the local name `cloudflare_api_token`. Terraform reads the token ephemerally from Vault at `kv/cloudflare/api-token` (field `api_token`) and passes it through a write-only argument, so the token is not persisted in Terraform state.
 
-Create `terraform/portainer/.env` with a 1Password reference instead of the token. The file is ignored by Git:
-
-```text
-TF_VAR_cloudflare_api_token=op://Cloudflare/<item>/<field>
-```
-
-Then run Terraform through the 1Password CLI so the reference is resolved in memory:
+Run Terraform from `terraform/portainer`:
 
 ```bash
 cd terraform/portainer
-op run --env-file=.env -- terraform plan
-op run --env-file=.env -- terraform apply
+terraform plan
+terraform apply
 ```
 
-The token needs **Zone → DNS → Edit** and **Zone → Zone → Read** for the `andrecfaria.com` zone. Docker secrets are immutable, so Terraform replaces the secret when `cloudflare_api_token_version` changes; increment that value in `terraform.auto.tfvars` or with `-var` to rotate the token.
+To override the Cloudflare token stored in Vault temporarily, set the ephemeral `cloudflare_api_token` variable, for example through `TF_VAR_cloudflare_api_token`.
+
+The token needs **Zone → DNS → Edit** and **Zone → Zone → Read** for the `andrecfaria.com` zone. Docker secrets are immutable, so Terraform replaces the secret when `cloudflare_api_token_version` changes. The variable defaults to `3`, matching the current stack. For a rotation, increment the version and update the external secret name in `docker/cloudflare-ddns-stack.yml` to match.
 
 If the `A` record has to be recreated, `PROXIED=false` creates a DNS-only record. Change it to `PROXIED=true` if the orange-cloud proxy should be the fallback instead. Existing records keep their current setting.
 
@@ -143,7 +127,7 @@ The Terraform stack resources share these defaults:
 - Webhooks, forced updates, forced image pulls, relative paths, and pruning disabled.
 - New stacks default to inactive.
 
-`hello-world` overrides the polling interval to `72h`. Uptime Kuma, Pulse, Vault, Nginx Proxy Manager, Game Collection, and Cloudflare DDNS override the default status and are active.
+Uptime Kuma, Pulse, Vault, Nginx Proxy Manager, Game Collection, and Cloudflare DDNS override the default status and are active.
 
 Stack environment values are intentionally managed in Portainer rather than Terraform:
 
@@ -157,10 +141,10 @@ This prevents routine Terraform updates from removing Portainer-managed values s
 
 Vault also expects the following external Docker secrets to exist before its stack is deployed:
 
-- `vault_aws_access_key_id`
-- `vault_aws_secret_access_key`
+- `vault_aws_access_key_id_v2`
+- `vault_aws_secret_access_key_v2`
 
-Both existing secrets are imported as `portainer_docker_secret` resources and protected with `prevent_destroy`. Docker does not return secret payloads after creation, so Terraform manages their names and metadata but does not contain the existing AWS credential values. Preserve the Terraform state; recreating or rotating either secret requires supplying a new value deliberately.
+Terraform creates these versioned secrets from the least-privilege AWS credentials in Vault at `kv/vault/aws-kms`, using write-only arguments. The default `vault_aws_kms_key_version` is `2`. To rotate them, increment that version and update the corresponding secret names in `docker/vault-stack.yml`. Docker does not return secret payloads after creation. Preserve the Terraform state.
 
 ## Provisioning workflow
 
@@ -179,7 +163,7 @@ packer validate -var-file=../vars.pkr.hcl .
 packer build -var-file=../vars.pkr.hcl .
 ```
 
-The Ubuntu build expects Vault connectivity for its Proxmox API credentials. The Windows build expects the Proxmox API variables in addition to the values shown in the shared example, and also requires the ignored unattended template, VirtIO drivers, and guest-tools executable under `build_files/`.
+Both builds expect Vault connectivity and read the Proxmox API token from `kv/proxmox/terraform-api-token` (fields `username` and `credential`). They verify the Proxmox TLS certificate against the homelab root CA, which must be trusted by the workstation. The Windows build expects `proxmox_api_url` in addition to the values shown in the shared example, and also requires the ignored unattended template, VirtIO drivers, and guest-tools executable under `build_files/`.
 
 ### 2. Configure Docker hosts
 
@@ -200,33 +184,36 @@ ansible-playbook docker-swarm-share-mount.yml
 ansible-playbook docker-swarm-setup.yml
 ansible-playbook nginx-reverse-proxy-standalone.yml
 ansible-playbook install-local-ca.yml
+ansible-playbook configure-vault-agent-certs.yml
+ansible-playbook configure-vault-ssh-ca.yml
 ```
 
 `docker-setup.yml` installs Docker Engine on Ubuntu. The Swarm playbook initializes the first manager, joins remaining managers and workers, and keeps Docker's data root local at `/var/lib/docker`. The NFS playbook provides shared application storage under `/mnt/docker-swarm`.
 
-The CA playbook requires `ansible/files/local.andrecfaria.com-ca-chain.pem`, which is intentionally not committed. `docker-swarm-share-mount.yml` uses `ansible.posix.mount`; install the `ansible.posix` collection if it is not already available in the Ansible environment.
+The CA playbook fetches the root CA chain from Vault PKI at `https://vault.local.andrecfaria.com/v1/local-andrecfaria-com-root/ca_chain`. `configure-vault-agent-certs.yml` configures Vault Agent to renew 30-day server certificates using AppRole authentication. `configure-vault-ssh-ca.yml` configures Docker hosts to trust the Vault SSH CA, and `ansible/sign-ssh-cert.sh` requests a short-lived SSH certificate. `docker-swarm-share-mount.yml` uses `ansible.posix.mount`; install the `ansible.posix` collection if it is not already available in the Ansible environment.
 
 ### 3. Bootstrap Portainer
 
 Run this once from a Swarm manager after creating the Portainer data and certificate directories:
 
 ```bash
-export DOCKER_SWARM_STORAGE=/mnt/docker-swarm/volumes
+export DOCKER_SWARM_STORAGE=/mnt/docker-swarm/app-data
+# Set AGENT_SECRET to a long random value shared by Portainer and its agents.
 docker stack deploy --compose-file docker/portainer-stack.yml portainer
 ```
 
-Portainer connects to the global agent service at `tasks.agent:9001`. Agent certificate verification is disabled in the current bootstrap stack and Terraform environment configuration. The UI is exposed over `9443`, with `9000` also published by the current stack definition.
+Set `AGENT_SECRET` in the deployment environment before bootstrapping Portainer. Portainer and its agents share this secret to authenticate their connections. Portainer connects to the global agent service at `tasks.agent:9001`. Agent certificate verification is disabled in the current bootstrap stack and Terraform environment configuration because the agents generate ephemeral self-signed certificates. The UI is exposed over `9443`, with `9000` also published by the current stack definition.
 
 ### 4. Manage Portainer with Terraform
 
-The Portainer configuration requires Terraform `>= 1.11.0` and provider `portainer/portainer` `1.34.3`.
+The Portainer configuration requires Terraform `>= 1.11.0`, provider `portainer/portainer` `1.34.3`, and provider `hashicorp/vault` `5.6.0`.
 
-Create `terraform/portainer/terraform.auto.tfvars` locally:
+Create `terraform/portainer/terraform.auto.tfvars` from `terraform/portainer/terraform.auto.tfvars.example`:
 
 ```hcl
 portainer_address = "https://portainer.example.internal:9443"
-portainer_api_key = "ptr_..."
 repo_url          = "https://github.com/example/homelab"
+vault_address     = "https://vault.local.andrecfaria.com"
 ```
 
 Then run:
@@ -238,7 +225,9 @@ terraform plan
 terraform apply
 ```
 
-The twelve Git-backed stacks are represented by one `for_each` resource. Shared defaults and the per-stack inventory are centralized in `variables.tf`.
+Local Terraform runs in `terraform/portainer`, `terraform/vault`, and `terraform/proxmox` authenticate to Vault interactively through Google OIDC using the `google-admin` role. The Terraform provider listens for the browser callback on local port `8250`, which must be available on the workstation. The Portainer provider reads its API key ephemerally from Vault at `kv/portainer/terraform-api-key` (field `api_key`). AWS credentials are also required for the encrypted S3 state backend.
+
+The six Git-backed stacks are represented by one `for_each` resource. Shared defaults and the per-stack inventory are centralized in `variables.tf`.
 
 Do not run `apply` against an existing Portainer installation with an empty state. Restore the secured Terraform state or import the existing environment and stacks first. Portainer stack import IDs use:
 
@@ -250,22 +239,71 @@ For example, the Vault stack in the current environment uses `1-6-swarm-reposito
 
 ### 5. Configure Vault with Terraform
 
-The Vault configuration provides:
+The Vault configuration requires Terraform `>= 1.11.0` and provider `hashicorp/vault` `5.14.0`. It provides:
 
 - Google OIDC authentication and a `google-admin` role.
-- An `admin` policy loaded from `terraform/vault/policies/admin-policy.hcl`.
+- GitHub Actions JWT authentication at `jwt-github` for Terraform plans and applies.
+- AppRole authentication for Vault Agent certificate renewal.
+- An OIDC identity provider for single sign-on to Proxmox VE and Pulse.
+- An `admin` policy loaded from `terraform/vault/policies/admin-policy.hcl`, plus module-specific and automation policies.
 - A KV version 2 secrets engine mounted at `kv`.
-- A PKI mount named from the configured root domain and a server-certificate role.
+- A PKI mount named from the configured root domain and a server-certificate role that issues 30-day certificates.
+- An SSH client certificate authority mounted at `ssh-client-signer`.
+- Audit logging to `/vault/logs/audit.log` and standard output.
 
-Create `terraform/vault/terraform.auto.tfvars` from its example, then run the normal Terraform workflow from `terraform/vault`.
+Create `terraform/vault/terraform.auto.tfvars` from `terraform/vault/terraform.auto.tfvars.example`, then run the normal Terraform workflow from `terraform/vault`. Set `vault_address` to the HTTPS address without a port, `https://vault.local.andrecfaria.com`, because this value is also used to construct the OIDC provider issuer.
 
-The Vault container uses AWS KMS auto-unseal and file-backed storage. Its current listener is plain HTTP on port `8200` because `tls_disable = "true"`; HTTPS is expected to be terminated by the reverse proxy.
+The Vault container uses AWS KMS auto-unseal and file-backed storage. Its configuration in `docker/config/vault-config.hcl` enables TLS on port `8200`, using `/certs/cert.pem` and `/certs/key.pem`. Clients use `https://vault.local.andrecfaria.com` through the reverse proxy and must trust the homelab root CA.
+
+#### Sign in to Vault with Google
+
+The `google-admin` role in `terraform/vault/auth-methods.tf` is the default OIDC role. Only email addresses listed in `vault_admin_emails` can sign in. The role uses the Google `email` claim as the user identity, requests the `openid`, `email`, and `profile` scopes, and grants the `admin` policy. Tokens last one hour and can be renewed for up to eight hours.
+
+The Google OAuth client ID is read from `kv/google/oidc/vault-client-id` (field `client_id`), and the client secret is read ephemerally from `kv/google/oidc/vault` (field `client_secret`). Optional Terraform variables can override these values. After changing the client secret in Vault, increment `google_client_secret_version` so Terraform writes the new secret. Configure the Google OAuth client with the redirect URIs in `google_allowed_redirect_uris`:
+
+- `https://vault.local.andrecfaria.com/ui/vault/auth/oidc/oidc/callback`
+- `http://localhost:8250/oidc/callback`
+
+#### Use Vault as an OIDC provider
+
+`terraform/vault/oidc-provider.tf` configures the `homelab` OIDC provider. Applications use this issuer:
+
+```text
+https://vault.local.andrecfaria.com/v1/identity/oidc/provider/homelab
+```
+
+Its discovery document is available by appending `/.well-known/openid-configuration` to the issuer. The provider supports the `openid`, `email`, `profile`, and `groups` scopes and signs tokens with the `homelab` RS256 key.
+
+| Client | Allowed redirect URIs |
+| --- | --- |
+| `proxmox` | `https://proxmox.local.andrecfaria.com`, `https://proxmox.local.andrecfaria.com:8006`, `https://proxmox-1.local.andrecfaria.com:8006`, `https://proxmox-2.local.andrecfaria.com:8006` |
+| `pulse` | `https://pulse.local.andrecfaria.com/api/oidc/callback` |
+
+Both clients restrict access to the `homelab-admins` assignment, which contains the `homelab-admins` Vault identity group. Signing in to Vault, including with the `admin` policy, does not by itself grant access to these applications. The group contains two entities for Andre:
+
+- `entity_a974734a`, whose Google OIDC alias is the email address. This is the entity used by current Google sign-ins because `google-admin` sets `user_claim = "email"`.
+- `andre-faria`, whose Google OIDC alias is the numeric Google subject identifier.
+
+Both entities are imported into Terraform and have `email` and `name` metadata. The `email` and `profile` scopes read those entity metadata fields, so every entity added to the group needs both values. Adding a user to `homelab-admins` grants access to both Proxmox and Pulse SSO. If the Google role's `user_claim` changes, Vault may use a different identity entity; update the group membership and metadata to match the entity that actually signs in.
+
+Proxmox uses the OpenID Connect realm named `Vault`, with the issuer above, scopes `openid email profile`, userinfo queries enabled, and `email` as the username claim. Automatic user creation is disabled. The corresponding Proxmox user, `andre.faria.24@gmail.com@Vault`, belongs to the Proxmox `Administrators` group. To sign in, select the **Vault OIDC SSO** realm on the Proxmox login page and complete the Google sign-in through Vault.
+
+Read the client ID and client secret for an application from Vault without committing them:
+
+```bash
+vault read identity/oidc/client/proxmox
+vault read identity/oidc/client/pulse
+```
+
+#### Terraform automation
+
+`.github/workflows/terraform.yml` runs Terraform plans for pull requests and supports manually dispatched plans and applies on the self-hosted homelab runner. GitHub Actions authenticates to Vault through `jwt-github` and to the AWS S3 backend through GitHub OIDC. Plans use the `terraform-plan` role; applies use a separate role for each module and the `homelab-production` environment. Automatic applies on pushes to `master` also require the repository variable `ENABLE_GATED_CD=true`. Fork pull requests are skipped.
 
 ## Proxmox Terraform status
 
 `terraform/proxmox` configures the Proxmox and Vault providers and defines common VM settings. Proxmox API credentials are read ephemerally from Vault so they are not persisted in Terraform state. No Proxmox VM resources are currently declared, so this directory does not create infrastructure yet.
 
-There is a current mount-name mismatch to resolve before using this configuration: the Vault Terraform module creates KV v2 at `kv`, while the Proxmox Terraform and Ubuntu Packer definitions read Proxmox credentials from `kvv2`.
+The Proxmox API token is read from `kv/proxmox/terraform-api-token`, which both Packer templates also use. Set `proxmox_node` and `vault_address` in `terraform/proxmox/terraform.auto.tfvars`; `proxmox_api_url` defaults to `https://proxmox-1.local.andrecfaria.com:8006/api2/json`.
 
 ## Secrets and local files
 
@@ -277,4 +315,4 @@ The repository intentionally ignores:
 - Docker `.env` files.
 - Certificates.
 
-Never commit API keys, Vault tokens, passwords, Docker secret contents, certificates, or Terraform state. The Cloudflare DDNS token stays in 1Password and is referenced from the ignored `terraform/portainer/.env`; Terraform receives it as an ephemeral value and does not store it in state. For shared use, store Terraform state in an encrypted remote backend with locking and tightly controlled access.
+Never commit API keys, Vault tokens, passwords, Docker secret contents, certificates, or Terraform state. Terraform reads application and infrastructure credentials from Vault, and several application stacks receive their credentials through external Docker secrets. All three Terraform modules use encrypted S3 backends in `us-east-2` with S3 lockfile locking. Restrict access to these backends and treat any local state backups as sensitive.

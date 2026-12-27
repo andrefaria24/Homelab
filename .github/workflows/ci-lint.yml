@@ -124,8 +124,6 @@ jobs:
           GOOGLE_CLIENT_SECRET: "/tmp/ci-placeholder"
           HOMELAB_CA_CERTS: "/tmp/ci-placeholder"
           INITIAL_ADMIN_EMAILS: "/tmp/ci-placeholder"
-          LITELLM_MASTER_KEY: "/tmp/ci-placeholder"
-          LITELLM_SALT_KEY: "/tmp/ci-placeholder"
           LOG_DIR: "/tmp/ci-placeholder"
           NEXTAUTH_SECRET: "/tmp/ci-placeholder"
           NEXTAUTH_URL: "/tmp/ci-placeholder"

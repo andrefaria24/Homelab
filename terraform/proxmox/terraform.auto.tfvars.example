@@ -1,2 +1,2 @@
 proxmox_node = "your-proxmox-node"
-vault_address = "https://vault.local:8200"
+vault_address = "https://vault.example.com"

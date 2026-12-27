@@ -72,7 +72,7 @@ source "proxmox-iso" "windows2022" {
   # Proxmox Connection Settings
   # Credentials are read from Vault at run time (same path as the Ubuntu build),
   # so no Proxmox token is passed on the command line or stored in a vars file.
-  # Requires VAULT_ADDR (https://vault.local.andrecfaria.com) and a Vault login.
+  # Requires VAULT_ADDR and a Vault login.
   # TLS is verified against the Homelab Root CA, which must be trusted by the
   # workstation (Windows: CurrentUser or LocalMachine Trusted Root store).
   proxmox_url              = var.proxmox_api_url

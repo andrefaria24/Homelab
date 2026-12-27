@@ -12,7 +12,7 @@ resource "vault_identity_oidc_key" "homelab" {
   allowed_client_ids = ["*"]
 }
 
-# Andre's Vault Identity entity (imported from existing Google OIDC sub entity)
+# Vault Identity entity (imported from existing Google OIDC subject entity)
 resource "vault_identity_entity" "andre" {
   name = "andre-faria"
   metadata = {
@@ -116,7 +116,7 @@ resource "vault_identity_oidc_client" "pulse" {
 }
 
 # Vault OIDC Provider endpoint:
-# https://vault.local.andrecfaria.com/v1/identity/oidc/provider/homelab
+# Issuer URL: <vault-address>/v1/identity/oidc/provider/<provider-name>
 resource "vault_identity_oidc_provider" "homelab" {
   name          = "homelab"
   https_enabled = true

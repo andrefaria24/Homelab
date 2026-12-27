@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sign an SSH public key with Vault SSH secrets engine (ssh-client-signer/sign/ansible).
-# Usage: VAULT_TOKEN=... ./ansible/sign-ssh-cert.sh [~/.ssh/id_ed25519] [faria135]
+# Usage: VAULT_TOKEN=... ./ansible/sign-ssh-cert.sh [~/.ssh/id_ed25519] [your-username]
 set -euo pipefail
 
 KEY_PATH="${1:-$HOME/.ssh/id_ed25519}"

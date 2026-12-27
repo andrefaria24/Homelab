@@ -21,11 +21,32 @@ resource "vault_identity_entity" "andre" {
   }
 }
 
+# Existing Google OIDC email entity used by the google-admin role
+import {
+  to = vault_identity_entity.andre_email
+  id = "a397ce87-3fc9-1a38-3766-2ca1fdb0b2f7"
+}
+
+resource "vault_identity_entity" "andre_email" {
+  name = "entity_a974734a"
+  metadata = {
+    email = "andre.faria.24@gmail.com"
+    name  = "Andre Faria"
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 # Homelab administrators group for Vault OIDC SSO
 resource "vault_identity_group" "homelab_admins" {
-  name              = "homelab-admins"
-  type              = "internal"
-  member_entity_ids = [vault_identity_entity.andre.id]
+  name = "homelab-admins"
+  type = "internal"
+  member_entity_ids = [
+    vault_identity_entity.andre.id,
+    vault_identity_entity.andre_email.id,
+  ]
 }
 
 # Assignment scoping OIDC clients strictly to homelab-admins
@@ -73,6 +94,7 @@ resource "vault_identity_oidc_client" "proxmox" {
   key  = vault_identity_oidc_key.homelab.name
   redirect_uris = [
     "https://proxmox.local.andrecfaria.com",
+    "https://proxmox.local.andrecfaria.com:8006",
     "https://proxmox-1.local.andrecfaria.com:8006",
     "https://proxmox-2.local.andrecfaria.com:8006",
   ]

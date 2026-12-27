@@ -25,7 +25,7 @@ variable "cloudflare_api_token" {
 variable "cloudflare_api_token_version" {
   description = "Increment to rotate the cloudflare_api_token Docker secret"
   type        = number
-  default     = 1
+  default     = 3
 }
 variable "vault_aws_kms_key_version" {
   description = "Increment to rotate the Vault AWS KMS auto-unseal Docker secrets (vault_aws_access_key_id_vN / vault_aws_secret_access_key_vN)"

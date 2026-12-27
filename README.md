@@ -67,7 +67,7 @@ The Ansible storage playbook mounts the NFS export `nas.local.andrecfaria.com:/v
 
 `games.andrecfaria.com` points at the home WAN address, which can change. The `cloudflare-ddns` stack (`docker/cloudflare-ddns-stack.yml`) keeps the Cloudflare `A` record aligned with the current public IPv4 address. It checks every five minutes, manages only `games.andrecfaria.com`, and preserves the existing record's proxy status and TTL. IPv6 is disabled because the Swarm service does not use host networking, and `no-new-privileges` is intentionally omitted because that option has known failures under Proxmox/QEMU virtualization.
 
-The Cloudflare API token is stored as the Portainer-managed Docker secret `cloudflare_api_token`. Terraform creates the secret through Portainer and the stack references it as an external secret. The token is read from 1Password at apply time and passed through a write-only argument, so it is not persisted in Terraform state.
+The Cloudflare API token is stored as the Portainer-managed Docker secret `cloudflare_api_token_v3`. Terraform creates the secret through Portainer and the stack references it as an external secret. The token is read from 1Password at apply time and passed through a write-only argument, so it is not persisted in Terraform state.
 
 Create `terraform/portainer/.env` with a 1Password reference instead of the token. The file is ignored by Git:
 

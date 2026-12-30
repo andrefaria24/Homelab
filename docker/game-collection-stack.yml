@@ -11,6 +11,8 @@ services:
       - |
         export NEXTAUTH_SECRET="$$(cat /run/secrets/game_collection_nextauth_secret)"
         export GOOGLE_CLIENT_SECRET="$$(cat /run/secrets/game_collection_google_client_secret)"
+        export IGDB_CLIENT_ID="$$(cat /run/secrets/game_collection_igdb_client_id)"
+        export IGDB_CLIENT_SECRET="$$(cat /run/secrets/game_collection_igdb_client_secret)"
         exec /usr/local/bin/docker-entrypoint.sh node server.js
     environment:
       DATABASE_PATH: /app/data/game-collection.db
@@ -22,6 +24,10 @@ services:
         target: game_collection_nextauth_secret
       - source: game_collection_google_client_secret_v1
         target: game_collection_google_client_secret
+      - source: game_collection_igdb_client_id_v1
+        target: game_collection_igdb_client_id
+      - source: game_collection_igdb_client_secret_v1
+        target: game_collection_igdb_client_secret
     volumes:
       - type: bind
         source: /var/lib/game-collection/data
@@ -63,4 +69,8 @@ secrets:
   game_collection_nextauth_secret_v1:
     external: true
   game_collection_google_client_secret_v1:
+    external: true
+  game_collection_igdb_client_id_v1:
+    external: true
+  game_collection_igdb_client_secret_v1:
     external: true

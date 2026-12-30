@@ -1,6 +1,6 @@
 services:
   game-collection:
-    image: faria135/faria-game-collection:0.5.7
+    image: faria135/faria-game-collection:0.5.8
     ports:
       - "3002:3000"
     # NEXTAUTH_SECRET and GOOGLE_CLIENT_SECRET come from Docker secrets instead of

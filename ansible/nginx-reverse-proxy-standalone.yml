@@ -4,7 +4,7 @@
   become: true
   vars:
     npm_container_name: nginx-reverse-proxy
-    npm_image: docker.io/jc21/nginx-proxy-manager:2.15.1
+    npm_image: docker.io/jc21/nginx-proxy-manager:2.17.1
     npm_data_dir: /mnt/docker-swarm/app-data/nginx-proxy-manager/data
     npm_certs_dir: /mnt/docker-swarm/app-data/nginx-proxy-manager/certs
 

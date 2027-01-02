@@ -1,6 +1,6 @@
 services:
   nginx-reverse-proxy:
-      image: "docker.io/jc21/nginx-proxy-manager:2.15.1"
+      image: "docker.io/jc21/nginx-proxy-manager:2.17.1"
       volumes:
         - type: bind
           source: ${DATA_DIR}

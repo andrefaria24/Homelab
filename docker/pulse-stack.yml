@@ -18,6 +18,15 @@ services:
         - |
           export PULSE_AUTH_USER="$$(cat /run/secrets/pulse_auth_user)"
           export PULSE_AUTH_PASS="$$(cat /run/secrets/pulse_auth_pass)"
+          # Trust the Homelab CA alongside the image public CAs.
+          (
+            cat /etc/ssl/certs/ca-certificates.crt
+            echo
+            cat /data/local.andrecfaria.com-ca-chain.pem
+          ) > /tmp/pulse-ca-bundle.pem
+          chmod 644 /tmp/pulse-ca-bundle.pem
+          SSL_CERT_FILE=/tmp/pulse-ca-bundle.pem
+          export SSL_CERT_FILE
           exec /docker-entrypoint.sh ./pulse
       secrets:
         - source: pulse_auth_user_v1

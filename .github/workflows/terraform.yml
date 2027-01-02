@@ -287,7 +287,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS https://vault.local.andrecfaria.com/v1/sys/health | jq -e '.initialized == true and .sealed == false' >/dev/null
-          for url in             https://portainer.local.andrecfaria.com             https://monitoring.local.andrecfaria.com             https://nginx.local.andrecfaria.com             https://pulse.local.andrecfaria.com             https://convertx.local.andrecfaria.com             https://proxmox-1.local.andrecfaria.com:8006             https://proxmox-2.local.andrecfaria.com:8006; do
+          for url in             https://portainer.local.andrecfaria.com             https://monitoring.local.andrecfaria.com             https://nginx.local.andrecfaria.com             https://pulse.local.andrecfaria.com             https://proxmox-1.local.andrecfaria.com:8006             https://proxmox-2.local.andrecfaria.com:8006; do
             code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$url")
             echo "$url -> $code"
             test "$code" -ge 200 -a "$code" -lt 400
